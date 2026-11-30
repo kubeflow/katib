@@ -17,7 +17,9 @@
 > **The Katib project is deprecated.** Users should migrate to the
 > [OptimizationJob APIs](https://trainer.kubeflow.org/en/latest/user-guides/optimizationjob.html),
 > which are released as part of the [Kubeflow Trainer](https://github.com/kubeflow/trainer) project
-> under the alpha feature gate.
+> under the alpha feature gate. See the
+> [migration guide](https://trainer.kubeflow.org/en/latest/operator-guides/katib-migration.html)
+> to move your Experiments to OptimizationJob.
 >
 > OptimizationJob is the next step for hyperparameter optimization in Kubeflow. It is natively
 > integrated with the TrainJob API, so every trial can use Trainer runtimes and distributed
