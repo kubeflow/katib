@@ -40,6 +40,7 @@ import (
 
 	common "github.com/kubeflow/katib/pkg/apis/controller/common/v1beta1"
 	mccommon "github.com/kubeflow/katib/pkg/metricscollector/v1beta1/common"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"
@@ -222,40 +223,28 @@ func (k *KatibUIHandler) DeleteExperiment(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	isExperimentDeleted := false
-
-	var experiments []ExperimentView
-
-	// Waiting until experiment will be deleted
-	for !isExperimentDeleted {
-		// At first, try to list experiments in cluster scope
-		experiments, err = k.getExperiments([]string{""})
-		if err != nil {
-			// If failed, just try to list experiments from own namespace
-			experiments, err = k.getExperiments([]string{})
-		}
-		if err != nil {
+	// Waiting until experiment will be deleted. Only the requested Experiment is
+	// polled: the request is authorized to delete this object, not to list the
+	// Experiments of the namespace, so the response carries none of them.
+	for {
+		if _, err = k.katibClient.GetExperiment(experimentName, namespace); err != nil {
+			if apierrors.IsNotFound(err) {
+				break
+			}
+			log.Printf("GetExperiment failed: %v", err)
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-
-		isExperimentDeleted = true
-		for _, experiment := range experiments {
-			if experiment.Name == experimentName {
-				isExperimentDeleted = false
-				break
-			}
-		}
 	}
 
-	response, err := json.Marshal(experiments)
+	response, err := json.Marshal([]ExperimentView{})
 	if err != nil {
-		log.Printf("Marshal HP and NAS experiments failed: %v", err)
+		log.Printf("Marshal empty experiment list failed: %v", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	if _, err = w.Write(response); err != nil {
-		log.Printf("Write HP and NAS experiments failed: %v", err)
+		log.Printf("Write delete experiment response failed: %v", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
