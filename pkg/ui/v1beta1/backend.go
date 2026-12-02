@@ -497,6 +497,7 @@ func (k *KatibUIHandler) FetchExperiment(w http.ResponseWriter, r *http.Request)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	experiment.SetGroupVersionKind(experimentv1beta1.SchemeGroupVersion.WithKind("Experiment"))
 	response, err := json.Marshal(experiment)
 	if err != nil {
 		log.Printf("Marshal Experiment failed: %v", err)
