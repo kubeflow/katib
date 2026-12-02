@@ -21,6 +21,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -287,20 +288,50 @@ func (k *KatibUIHandler) FetchTrialTemplates(w http.ResponseWriter, r *http.Requ
 	}
 }
 
-// AddTemplate adds template to ConfigMap
-func (k *KatibUIHandler) AddTemplate(w http.ResponseWriter, r *http.Request) {
-
+// parseTemplatePayload decodes a JSON object body and validates that every required field is a string.
+func parseTemplatePayload(r *http.Request, requiredFields ...string) (map[string]string, error) {
 	var data map[string]interface{}
 	if err := json.NewDecoder(r.Body).Decode(&data); err != nil {
-		log.Printf("Failed to decode body: %v", err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return nil, err
+	}
+	if data == nil {
+		return nil, errors.New("request body must be a JSON object")
+	}
+
+	fields := make(map[string]string, len(requiredFields))
+	for _, key := range requiredFields {
+		raw, ok := data[key]
+		if !ok {
+			return nil, fmt.Errorf("missing required field %q", key)
+		}
+		val, ok := raw.(string)
+		if !ok {
+			return nil, fmt.Errorf("field %q must be a string", key)
+		}
+		fields[key] = val
+	}
+	return fields, nil
+}
+
+// AddTemplate adds template to ConfigMap
+func (k *KatibUIHandler) AddTemplate(w http.ResponseWriter, r *http.Request) {
+	fields, err := parseTemplatePayload(
+		r,
+		"updatedConfigMapNamespace",
+		"updatedConfigMapName",
+		"updatedConfigMapPath",
+		"updatedTemplateYaml",
+	)
+	if err != nil {
+		log.Printf("Invalid AddTemplate request: %v", err)
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
-	updatedConfigMapNamespace := data["updatedConfigMapNamespace"].(string)
-	updatedConfigMapName := data["updatedConfigMapName"].(string)
-	updatedConfigMapPath := data["updatedConfigMapPath"].(string)
-	updatedTemplateYaml := data["updatedTemplateYaml"].(string)
+	updatedConfigMapNamespace := fields["updatedConfigMapNamespace"]
+	updatedConfigMapName := fields["updatedConfigMapName"]
+	updatedConfigMapPath := fields["updatedConfigMapPath"]
+	updatedTemplateYaml := fields["updatedTemplateYaml"]
 
 	user, err := IsAuthorized(consts.ActionTypeCreate, updatedConfigMapNamespace, corev1.ResourceConfigMaps.String(), "", updatedConfigMapName, corev1.SchemeGroupVersion, k.katibClient.GetClient(), r)
 	if user == "" && err != nil {
@@ -339,19 +370,25 @@ func (k *KatibUIHandler) AddTemplate(w http.ResponseWriter, r *http.Request) {
 
 // EditTemplate edits template in ConfigMap
 func (k *KatibUIHandler) EditTemplate(w http.ResponseWriter, r *http.Request) {
-
-	var data map[string]interface{}
-	if err := json.NewDecoder(r.Body).Decode(&data); err != nil {
-		log.Printf("Failed to decode body: %v", err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	fields, err := parseTemplatePayload(
+		r,
+		"updatedConfigMapNamespace",
+		"updatedConfigMapName",
+		"configMapPath",
+		"updatedConfigMapPath",
+		"updatedTemplateYaml",
+	)
+	if err != nil {
+		log.Printf("Invalid EditTemplate request: %v", err)
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
-	updatedConfigMapNamespace := data["updatedConfigMapNamespace"].(string)
-	updatedConfigMapName := data["updatedConfigMapName"].(string)
-	configMapPath := data["configMapPath"].(string)
-	updatedConfigMapPath := data["updatedConfigMapPath"].(string)
-	updatedTemplateYaml := data["updatedTemplateYaml"].(string)
+	updatedConfigMapNamespace := fields["updatedConfigMapNamespace"]
+	updatedConfigMapName := fields["updatedConfigMapName"]
+	configMapPath := fields["configMapPath"]
+	updatedConfigMapPath := fields["updatedConfigMapPath"]
+	updatedTemplateYaml := fields["updatedTemplateYaml"]
 
 	user, err := IsAuthorized(consts.ActionTypeUpdate, updatedConfigMapNamespace, corev1.ResourceConfigMaps.String(), "", updatedConfigMapName, corev1.SchemeGroupVersion, k.katibClient.GetClient(), r)
 	if user == "" && err != nil {
@@ -389,17 +426,21 @@ func (k *KatibUIHandler) EditTemplate(w http.ResponseWriter, r *http.Request) {
 
 // DeleteTemplate deletes template in ConfigMap
 func (k *KatibUIHandler) DeleteTemplate(w http.ResponseWriter, r *http.Request) {
-
-	var data map[string]interface{}
-	if err := json.NewDecoder(r.Body).Decode(&data); err != nil {
-		log.Printf("Failed to decode body: %v", err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	fields, err := parseTemplatePayload(
+		r,
+		"updatedConfigMapNamespace",
+		"updatedConfigMapName",
+		"updatedConfigMapPath",
+	)
+	if err != nil {
+		log.Printf("Invalid DeleteTemplate request: %v", err)
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
-	updatedConfigMapNamespace := data["updatedConfigMapNamespace"].(string)
-	updatedConfigMapName := data["updatedConfigMapName"].(string)
-	updatedConfigMapPath := data["updatedConfigMapPath"].(string)
+	updatedConfigMapNamespace := fields["updatedConfigMapNamespace"]
+	updatedConfigMapName := fields["updatedConfigMapName"]
+	updatedConfigMapPath := fields["updatedConfigMapPath"]
 
 	user, err := IsAuthorized(consts.ActionTypeDelete, updatedConfigMapNamespace, corev1.ResourceConfigMaps.String(), "", updatedConfigMapName, corev1.SchemeGroupVersion, k.katibClient.GetClient(), r)
 	if user == "" && err != nil {

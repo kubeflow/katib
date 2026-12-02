@@ -187,22 +187,22 @@ func (k *KatibUIHandler) updateTrialTemplates(
 	r *http.Request) ([]TrialTemplatesDataView, error) {
 
 	templates, err := k.katibClient.GetConfigMap(updatedConfigMapName, updatedConfigMapNamespace)
-	if err != nil && !(errors.IsNotFound(err) && actionType == ActionTypeAdd) {
+	configMapNotFound := errors.IsNotFound(err)
+	if err != nil && !(configMapNotFound && actionType == ActionTypeAdd) {
 		log.Printf("GetConfigMap failed: %v", err)
 		return nil, err
 	}
+	if templates == nil {
+		templates = make(map[string]string)
+	}
 
-	if actionType == ActionTypeAdd {
-		if len(templates) == 0 {
-			templates = make(map[string]string)
-			templates[updatedConfigMapPath] = updatedTemplateYaml
-		} else {
-			templates[updatedConfigMapPath] = updatedTemplateYaml
-		}
-	} else if actionType == ActionTypeEdit {
+	switch actionType {
+	case ActionTypeAdd:
+		templates[updatedConfigMapPath] = updatedTemplateYaml
+	case ActionTypeEdit:
 		delete(templates, configMapPath)
 		templates[updatedConfigMapPath] = updatedTemplateYaml
-	} else if actionType == ActionTypeDelete {
+	case ActionTypeDelete:
 		delete(templates, updatedConfigMapPath)
 	}
 
@@ -217,13 +217,15 @@ func (k *KatibUIHandler) updateTrialTemplates(
 
 	// If templates is empty delete Trial template configMap
 	if len(templates) == 0 {
-		err = k.katibClient.DeleteRuntimeObject(templatesConfigMap)
-		if err != nil {
-			log.Printf("DeleteRuntimeObject failed: %v", err)
-			return nil, err
+		if !configMapNotFound {
+			err = k.katibClient.DeleteRuntimeObject(templatesConfigMap)
+			if err != nil {
+				log.Printf("DeleteRuntimeObject failed: %v", err)
+				return nil, err
+			}
 		}
-		// If len(templates) == 1 and adding template, we must create new ConfigMap
-	} else if len(templates) == 1 && actionType == ActionTypeAdd {
+		// If the ConfigMap did not previously exist and adding a template, create it
+	} else if configMapNotFound && actionType == ActionTypeAdd {
 		err = k.katibClient.CreateRuntimeObject(templatesConfigMap)
 		if err != nil {
 			log.Printf("CreateRuntimeObject failed: %v", err)
