@@ -31,7 +31,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/client-go/tools/record"
 	"k8s.io/utils/ptr"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/config"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
@@ -398,6 +401,51 @@ func TestReconcileBatchJob(t *testing.T) {
 		g.Expect(r.updateStatus(&trialsv1beta1.Trial{})).To(gomega.HaveOccurred())
 	})
 
+}
+
+func TestReconcileTrialEarlyStopped(t *testing.T) {
+	testCases := map[string]struct {
+		retainRun bool
+	}{
+		"Early stopped Trial, job is deleted (retain false)": {retainRun: false},
+		"Early stopped Trial, job is retained (retain true)": {retainRun: true},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			g := gomega.NewGomegaWithT(t)
+			mockCtrl := gomock.NewController(t)
+			defer mockCtrl.Finish()
+			mockManagerClient := managerclientmock.NewMockManagerClient(mockCtrl)
+			mockManagerClient.EXPECT().GetTrialObservationLog(gomock.Any()).Return(observationLogAvailable, nil).AnyTimes()
+
+			trial := newFakeTrialBatchJob(commonv1beta1.StdOutCollector, "test-early-stopped", succeededBatchJobName)
+			trial.Spec.RetainRun = tc.retainRun
+			trial.Status.Conditions = []trialsv1beta1.TrialCondition{
+				{Type: trialsv1beta1.TrialCreated, Status: corev1.ConditionTrue},
+				{Type: trialsv1beta1.TrialEarlyStopped, Status: corev1.ConditionTrue},
+			}
+			deployedJob := trial.Spec.RunSpec.DeepCopy()
+			c := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithObjects(deployedJob).Build()
+
+			r := &ReconcileTrial{
+				Client:        c,
+				scheme:        scheme.Scheme,
+				ManagerClient: mockManagerClient,
+				recorder:      record.NewFakeRecorder(10),
+			}
+
+			g.Expect(r.reconcileTrial(trial)).To(gomega.Succeed())
+
+			// The observation must be set even when the Trial's job has been deleted.
+			g.Expect(trial.Status.Observation).NotTo(gomega.BeNil())
+			g.Expect(trial.Status.Observation.Metrics).To(gomega.HaveLen(1))
+			g.Expect(trial.Status.Observation.Metrics[0].Max).To(gomega.Equal("0.99"))
+
+			err := c.Get(context.TODO(), succeededBatchJobKey, &batchv1.Job{})
+			g.Expect(errors.IsNotFound(err)).To(gomega.Equal(!tc.retainRun))
+		})
+	}
 }
 
 func TestGetObjectiveMetricValue(t *testing.T) {

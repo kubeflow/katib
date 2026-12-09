@@ -233,6 +233,12 @@ func (r *ReconcileTrial) reconcileTrial(instance *trialsv1beta1.Trial) error {
 		return err
 	}
 
+	// The Job of an early stopped Trial is deleted when retain is false, but the observation
+	// is still in the DB because the metrics collector reports it before the Trial is early stopped.
+	if deployedJob == nil && instance.IsEarlyStopped() && instance.Status.Observation == nil {
+		return r.UpdateTrialStatusObservation(instance)
+	}
+
 	// Job already exists.
 	// If Trial is EarlyStopped we need to verify/update observation logs.
 	// In that case, Trial's job will be deleted even if metrics are not available.
