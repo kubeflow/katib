@@ -218,6 +218,38 @@ func TestWrapWorkerContainer(t *testing.T) {
 				},
 			},
 		},
+		"Container with only sh as command": {
+			trial: trial,
+			pod: &v1.Pod{
+				Spec: v1.PodSpec{
+					Containers: []v1.Container{
+						{
+							Name:    primaryContainer,
+							Command: []string{"sh"},
+						},
+					},
+				},
+			},
+			metricsFile: metricsFile,
+			pathKind:    common.FileKind,
+			wantPod: &v1.Pod{
+				Spec: v1.PodSpec{
+					Containers: []v1.Container{
+						{
+							Name: primaryContainer,
+							Command: []string{
+								"sh", "-c",
+							},
+							Args: []string{
+								// "sh" without "-c" is kept as the wrapped command, so the
+								// shell runs once more with the metrics redirect appended.
+								fmt.Sprintf("sh 1>%v 2>&1 && echo completed > $$$$.pid", metricsFile),
+							},
+						},
+					},
+				},
+			},
+		},
 	}
 
 	for name, tc := range cases {
