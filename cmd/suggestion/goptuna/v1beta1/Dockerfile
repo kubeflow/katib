@@ -18,7 +18,7 @@ COPY pkg/ pkg/
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -a -o goptuna-suggestion ./cmd/suggestion/goptuna/v1beta1
 
 # Copy the Goptuna suggestion into a thin image.
-FROM alpine:3.15
+FROM alpine:3.23
 
 ENV TARGET_DIR /opt/katib
 
