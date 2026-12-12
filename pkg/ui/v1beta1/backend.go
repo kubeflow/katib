@@ -83,7 +83,24 @@ func (k *KatibUIHandler) connectManager() (*grpc.ClientConn, api_pb_v1beta1.DBMa
 	return conn, c
 }
 
+// checkRequestMethod replies with 405 unless the request uses the given method.
+// The handlers that change cluster state are otherwise reachable with any method,
+// so a cross site GET can drive them with the browser's Kubeflow session.
+func checkRequestMethod(w http.ResponseWriter, r *http.Request, method string) bool {
+	if r.Method == method {
+		return true
+	}
+	log.Printf("Method %s is not allowed, expected %s", r.Method, method)
+	w.Header().Set("Allow", method)
+	http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	return false
+}
+
 func (k *KatibUIHandler) CreateExperiment(w http.ResponseWriter, r *http.Request) {
+	if !checkRequestMethod(w, r, http.MethodPost) {
+		return
+	}
+
 	var data map[string]interface{}
 
 	if err := json.NewDecoder(r.Body).Decode(&data); err != nil {
@@ -179,6 +196,9 @@ func (k *KatibUIHandler) FetchExperiments(w http.ResponseWriter, r *http.Request
 }
 
 func (k *KatibUIHandler) DeleteExperiment(w http.ResponseWriter, r *http.Request) {
+	if !checkRequestMethod(w, r, http.MethodDelete) {
+		return
+	}
 
 	namespaces, ok := r.URL.Query()["namespace"]
 	if !ok {
@@ -289,6 +309,9 @@ func (k *KatibUIHandler) FetchTrialTemplates(w http.ResponseWriter, r *http.Requ
 
 // AddTemplate adds template to ConfigMap
 func (k *KatibUIHandler) AddTemplate(w http.ResponseWriter, r *http.Request) {
+	if !checkRequestMethod(w, r, http.MethodPost) {
+		return
+	}
 
 	var data map[string]interface{}
 	if err := json.NewDecoder(r.Body).Decode(&data); err != nil {
@@ -339,6 +362,9 @@ func (k *KatibUIHandler) AddTemplate(w http.ResponseWriter, r *http.Request) {
 
 // EditTemplate edits template in ConfigMap
 func (k *KatibUIHandler) EditTemplate(w http.ResponseWriter, r *http.Request) {
+	if !checkRequestMethod(w, r, http.MethodPost) {
+		return
+	}
 
 	var data map[string]interface{}
 	if err := json.NewDecoder(r.Body).Decode(&data); err != nil {
@@ -389,6 +415,9 @@ func (k *KatibUIHandler) EditTemplate(w http.ResponseWriter, r *http.Request) {
 
 // DeleteTemplate deletes template in ConfigMap
 func (k *KatibUIHandler) DeleteTemplate(w http.ResponseWriter, r *http.Request) {
+	if !checkRequestMethod(w, r, http.MethodPost) {
+		return
+	}
 
 	var data map[string]interface{}
 	if err := json.NewDecoder(r.Body).Decode(&data); err != nil {
