@@ -359,10 +359,24 @@ func (g *General) DesiredRBAC(s *suggestionsv1beta1.Suggestion) (*corev1.Service
 				},
 				Resources: []string{
 					consts.PluralTrial,
+				},
+				Verbs: []string{
+					"get",
+					"list",
+					"watch",
+				},
+			},
+			{
+				APIGroups: []string{
+					trialsv1beta1.Group,
+				},
+				Resources: []string{
 					fmt.Sprintf("%v/status", consts.PluralTrial),
 				},
 				Verbs: []string{
-					rbacv1.VerbAll,
+					"get",
+					"update",
+					"patch",
 				},
 			},
 		},

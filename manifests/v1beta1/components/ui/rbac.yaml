@@ -8,17 +8,40 @@ rules:
       - ""
     resources:
       - configmaps
+    verbs:
+      - "get"
+      - "list"
+      - "create"
+      - "update"
+      - "delete"
+  - apiGroups:
+      - ""
+    resources:
       - namespaces
     verbs:
-      - "*"
+      - "list"
   - apiGroups:
       - kubeflow.org
     resources:
       - experiments
+    verbs:
+      - "get"
+      - "list"
+      - "create"
+      - "delete"
+  - apiGroups:
+      - kubeflow.org
+    resources:
       - trials
+    verbs:
+      - "get"
+      - "list"
+  - apiGroups:
+      - kubeflow.org
+    resources:
       - suggestions
     verbs:
-      - "*"
+      - "get"
   - apiGroups:
       - ""
     resources:
