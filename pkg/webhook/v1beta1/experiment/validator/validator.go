@@ -409,7 +409,7 @@ func (g *DefaultValidator) validateTrialTemplate(instance *experimentsv1beta1.Ex
 		// Check if trialParameters contains all substitution for Trial template
 		if !strings.Contains(trialTemplateStr, fmt.Sprintf(consts.TrialTemplateParamReplaceFormat, parameter.Name)) {
 			allErrs = append(allErrs, field.Invalid(trialParametersPath.Index(i).Child("name"), parameter.Name,
-				fmt.Sprintf("parameter name: %v in spec.trialParameters not found in spec.trialTemplate: %v", parameter.Name, trialTemplateStr)))
+				fmt.Sprintf("parameter name: %v in spec.trialParameters not found in spec.trialTemplate", parameter.Name)))
 			return allErrs
 		}
 
@@ -427,7 +427,7 @@ func (g *DefaultValidator) validateTrialTemplate(instance *experimentsv1beta1.Ex
 	// Check if Trial template can be converted to unstructured
 	runSpec, err := util.ConvertStringToUnstructured(trialTemplateStr)
 	if err != nil {
-		allErrs = append(allErrs, field.Invalid(trialTemplatePath, "", fmt.Sprintf("unable to convert spec.trialTemplate: %v to unstructured", trialTemplateStr)))
+		allErrs = append(allErrs, field.Invalid(trialTemplatePath, "", fmt.Sprintf("unable to convert spec.trialTemplate to unstructured: %v", err)))
 		return allErrs
 	}
 
@@ -463,7 +463,7 @@ func (g *DefaultValidator) validateTrialJob(runSpec *unstructured.Unstructured) 
 	// Validate that RunSpec can be converted to Batch Job
 	err := runtime.DefaultUnstructuredConverter.FromUnstructured(runSpec.Object, &batchJob)
 	if err != nil {
-		return fmt.Errorf("unable to convert spec.TrialTemplate: %v to %v: %v", runSpec.Object, gvk.Kind, err)
+		return fmt.Errorf("unable to convert spec.trialTemplate to %v: %v", gvk.Kind, err)
 	}
 
 	// Try to patch runSpec to Batch Job
@@ -490,7 +490,7 @@ func validatePatchJob(runSpec *unstructured.Unstructured, job interface{}, jobTy
 		// We can't validate /resources/limits/ because CRDs can have custom k8s resources using defice plugin
 		// ref https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/device-plugins/
 		if operation.Operation != "remove" && !strings.Contains(operation.Path, "/resources/limits/") && !strings.Contains(operation.Path, "/resources/requests/") {
-			return fmt.Errorf("unable to convert: %v - %v to %v, converted template: %v", operation.Path, operation.Value, jobType, string(runSpecAfter))
+			return fmt.Errorf("unable to convert %v in spec.trialTemplate to %v", operation.Path, jobType)
 		}
 	}
 

@@ -218,7 +218,10 @@ func (g *DefaultGenerator) GetTrialTemplate(instance *experimentsv1beta1.Experim
 		var ok bool
 		trialTemplateString, ok = configMap[templatePath]
 		if !ok {
-			return "", fmt.Errorf("%w: TemplatePath: %v, ConfigMap: %v", errTrialTemplateNotFound, templatePath, configMap)
+			// The ConfigMap data is deliberately left out of the error. The Experiment names the
+			// ConfigMap namespace and the lookup runs with the controller's cluster-wide read
+			// access, so the error reaches a requester who may not be able to read the ConfigMap.
+			return "", fmt.Errorf("%w: TemplatePath: %v, ConfigMap: %v/%v", errTrialTemplateNotFound, templatePath, configMapNS, configMapName)
 		}
 	}
 
