@@ -1380,16 +1380,23 @@ func TestValidateTrialTemplateKeepsTemplateOutOfError(t *testing.T) {
 	p := manifestmock.NewMockGenerator(mockCtrl)
 	g := New(p)
 
-	p.EXPECT().GetTrialTemplate(gomock.Any()).Return("token: s3cr3t-config-map-value", nil).AnyTimes()
+	p.EXPECT().GetTrialTemplate(gomock.Any()).Return("token: s3cr3t-config-map-value", nil)
 
 	gotError := g.(*DefaultValidator).validateTrialTemplate(newFakeInstance())
-	if len(gotError) == 0 {
-		t.Fatal("Expected an error for a Trial template without the trialParameters substitutions")
-	}
+
+	substitutionErrors := 0
 	for _, e := range gotError {
 		if strings.Contains(e.Error(), "s3cr3t-config-map-value") {
 			t.Errorf("Trial template content must stay out of the error: %v", e)
 		}
+		if e.Field == trialParametersPath.Index(0).Child("name").String() &&
+			strings.Contains(e.Detail, "not found in spec.trialTemplate") {
+			substitutionErrors++
+		}
+	}
+	if substitutionErrors != 1 {
+		t.Errorf("Expected one missing substitution error on %v, got %v in %v",
+			trialParametersPath.Index(0).Child("name"), substitutionErrors, gotError.ToAggregate())
 	}
 }
 
