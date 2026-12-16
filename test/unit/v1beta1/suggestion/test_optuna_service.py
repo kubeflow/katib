@@ -291,13 +291,28 @@ class TestOptuna:
                 [],
                 grpc.StatusCode.INVALID_ARGUMENT,
             ],
-            # [TPE] Invalid n_ei_candidate
+            # [TPE] Invalid n_ei_candidates
             [
                 "tpe",
-                {"n_ei_candidate": "-1"},
+                {"n_ei_candidates": "-1"},
                 100,
                 [],
                 grpc.StatusCode.INVALID_ARGUMENT,
+            ],
+            ["tpe", {"n_ei_candidates": "0"}, 100, [], grpc.StatusCode.INVALID_ARGUMENT],
+            [
+                "multivariate-tpe",
+                {"n_ei_candidates": "0"},
+                100,
+                [],
+                grpc.StatusCode.INVALID_ARGUMENT,
+            ],
+            [
+                "tpe",
+                {"n_startup_trials": "0", "n_ei_candidates": "1", "random_state": "0"},
+                100,
+                [],
+                grpc.StatusCode.OK,
             ],
             # [TPE] Invalid random_state
             ["tpe", {"random_state": "-1"}, 100, [], grpc.StatusCode.INVALID_ARGUMENT],
