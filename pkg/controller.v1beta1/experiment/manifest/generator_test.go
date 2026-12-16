@@ -17,7 +17,9 @@ limitations under the License.
 package manifest
 
 import (
+	"errors"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -321,6 +323,40 @@ spec:
 				t.Errorf("Unexpected run spec from GetRunSpecWithHyperParameters (-want,+got):\n%s", diff)
 			}
 		})
+	}
+}
+
+// The Experiment names the ConfigMap namespace and the lookup runs with the controller's
+// cluster-wide ConfigMap access, so the data must not travel back to the requester in the error.
+func TestGetTrialTemplateKeepsConfigMapDataOutOfError(t *testing.T) {
+	mockCtrl := gomock.NewController(t)
+	defer mockCtrl.Finish()
+
+	c := katibclientmock.NewMockClient(mockCtrl)
+
+	p := &DefaultGenerator{
+		client: c,
+	}
+
+	c.EXPECT().GetConfigMap(gomock.Any(), gomock.Any()).Return(
+		map[string]string{"other-template.yaml": "token: s3cr3t-config-map-value"}, nil,
+	)
+
+	instance := newFakeInstance()
+	instance.Spec.TrialTemplate.TrialSource = experimentsv1beta1.TrialSource{
+		ConfigMap: &experimentsv1beta1.ConfigMapSource{
+			ConfigMapName:      "config-map-name",
+			ConfigMapNamespace: "config-map-namespace",
+			TemplatePath:       "missing-path",
+		},
+	}
+
+	_, err := p.GetTrialTemplate(instance)
+	if !errors.Is(err, errTrialTemplateNotFound) {
+		t.Fatalf("Unexpected error from GetTrialTemplate, want: %v, got: %v", errTrialTemplateNotFound, err)
+	}
+	if strings.Contains(err.Error(), "s3cr3t-config-map-value") {
+		t.Errorf("ConfigMap data must stay out of the error: %v", err)
 	}
 }
 

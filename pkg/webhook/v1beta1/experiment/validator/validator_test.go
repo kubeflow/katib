@@ -18,6 +18,7 @@ package validator
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -1367,6 +1368,35 @@ func TestValidateConfigData(t *testing.T) {
 		if len(gotError) == 0 {
 			t.Errorf("Case: %v failed. Expected err, got nil", tc.testDescription)
 		}
+	}
+}
+
+// A Trial template loaded from a ConfigMap is read with the controller's cluster-wide access
+// from the namespace the Experiment names, so its content must not reach the requester.
+func TestValidateTrialTemplateKeepsTemplateOutOfError(t *testing.T) {
+	mockCtrl := gomock.NewController(t)
+	defer mockCtrl.Finish()
+
+	p := manifestmock.NewMockGenerator(mockCtrl)
+	g := New(p)
+
+	p.EXPECT().GetTrialTemplate(gomock.Any()).Return("token: s3cr3t-config-map-value", nil)
+
+	gotError := g.(*DefaultValidator).validateTrialTemplate(newFakeInstance())
+
+	substitutionErrors := 0
+	for _, e := range gotError {
+		if strings.Contains(e.Error(), "s3cr3t-config-map-value") {
+			t.Errorf("Trial template content must stay out of the error: %v", e)
+		}
+		if e.Field == trialParametersPath.Index(0).Child("name").String() &&
+			strings.Contains(e.Detail, "not found in spec.trialTemplate") {
+			substitutionErrors++
+		}
+	}
+	if substitutionErrors != 1 {
+		t.Errorf("Expected one missing substitution error on %v, got %v in %v",
+			trialParametersPath.Index(0).Child("name"), substitutionErrors, gotError.ToAggregate())
 	}
 }
 
