@@ -27,6 +27,25 @@ from pkg.suggestion.v1beta1.optuna.base_service import BaseOptunaService
 from pkg.suggestion.v1beta1.optuna.service import OptunaService
 
 
+@pytest.mark.parametrize(
+    "low, high, step, expected",
+    [
+        ("0", "0.3", "0.1", [0.0, 0.1, 0.2, 0.3]),
+        ("0", "0.6", "0.2", [0.0, 0.2, 0.4, 0.6]),
+        ("0", "0.25", "0.1", [0.0, 0.1, 0.2]),
+        ("0", "0.2999999999", "0.1", [0.0, 0.1, 0.2]),
+        ("-0.3", "0", "0.1", [-0.3, -0.2, -0.1, 0.0]),
+    ],
+)
+def test_grid_double_endpoints(low, high, step, expected):
+    space = HyperParameterSearchSpace()
+    space.params = [HyperParameter.double("x", low, high, step)]
+
+    values = HyperParameterSearchSpace.convert_to_combinations(space)["x"]
+
+    assert values.tolist() == expected
+
+
 class TestOptuna:
     def setup_method(self):
         services = {api_pb2.DESCRIPTOR.services_by_name["Suggestion"]: OptunaService()}
@@ -490,6 +509,22 @@ class TestOptuna:
                         "type": api_pb2.INT,
                         "feasible_space": api_pb2.FeasibleSpace(
                             max="5", min="1", list=[]
+                        ),
+                    },
+                ],
+                grpc.StatusCode.OK,
+            ],
+            # [GRID] The upper bound is the fourth grid point.
+            [
+                "grid",
+                {},
+                4,
+                [
+                    {
+                        "name": "x",
+                        "type": api_pb2.DOUBLE,
+                        "feasible_space": api_pb2.FeasibleSpace(
+                            min="0", max="0.3", step="0.1"
                         ),
                     },
                 ],
