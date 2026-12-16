@@ -142,7 +142,10 @@ class OptimizerConfiguration(object):
 
         for s in algorithm_settings:
             try:
-                if s.name in ["n_startup_trials", "n_ei_candidates", "random_state"]:
+                if s.name == "n_ei_candidates":
+                    if int(s.value) <= 0:
+                        return False, "n_ei_candidates must be greater than zero"
+                elif s.name in ["n_startup_trials", "random_state"]:
                     if not int(s.value) >= 0:
                         return False, "{} should be greate or equal than zero".format(
                             s.name
