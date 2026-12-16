@@ -15,7 +15,6 @@
 import copy
 import inspect
 import json
-import logging
 import os
 import textwrap
 from typing import Any, Callable, Dict, List, Optional, Union
@@ -30,8 +29,6 @@ from kubeflow.training.constants.constants import (
     PYTORCHJOB_KIND,
 )
 from kubernetes import client
-
-logger = logging.getLogger(__name__)
 
 
 def is_running_in_k8s():
@@ -192,51 +189,18 @@ def get_trial_substitutions_from_trainer(
     parameters: Union["TrainingArguments", "LoraConfig"],  # noqa: F821
     experiment_params: List[models.V1beta1ParameterSpec],
     trial_params: List[models.V1beta1TrialParameterSpec],
-) -> Dict[str, str]:
-    from peft import LoraConfig  # noqa: F401
-    from transformers import TrainingArguments  # noqa: F401
-
-    if isinstance(parameters, TrainingArguments):
-        parameters_dict = parameters.to_dict()
+) -> str:
+    # Keep placeholders and parameter names out of the caller's trainer config.
+    if hasattr(parameters, "to_dict"):
+        inputs = parameters.to_dict()
     else:
-        parameters_dict = (
-            parameters.to_dict() if hasattr(parameters, "to_dict") else vars(parameters)
-        )
-    for p_name, p_value in parameters_dict.items():
-        if not hasattr(parameters, p_name):
-            logger.warning(f"Training parameter {p_name} is not supported.")
-            continue
+        inputs = vars(parameters).copy()
+    for key, value in inputs.items():
+        if isinstance(value, models.V1beta1ParameterSpec):
+            inputs[key] = copy.copy(value)
 
-        if isinstance(p_value, models.V1beta1ParameterSpec):
-            old_attr = getattr(parameters, p_name, None)
-            if old_attr is not None:
-                value = f"${{trialParameters.{p_name}}}"
-            setattr(parameters, p_name, value)
-            p_value.name = p_name
-            experiment_params.append(p_value)
-            trial_params.append(
-                models.V1beta1TrialParameterSpec(name=p_name, reference=p_name)
-            )
-        elif p_value is not None:
-            old_attr = getattr(parameters, p_name, None)
-            if old_attr is not None:
-                if isinstance(p_value, dict):
-                    # Update the existing dictionary without nesting
-                    value = copy.deepcopy(p_value)
-                else:
-                    value = type(old_attr)(p_value)
-            setattr(parameters, p_name, value)
-
-    if isinstance(parameters, TrainingArguments):
-        parameters = json.dumps(parameters.to_dict())
-    else:
-        parameters = (
-            json.dumps(parameters.to_dict(), cls=SetEncoder)
-            if hasattr(parameters, "to_dict")
-            else json.dumps(vars(parameters), cls=SetEncoder)
-        )
-
-    return parameters
+    args = get_trial_substitutions_from_dict(inputs, experiment_params, trial_params)
+    return json.dumps(args, cls=SetEncoder)
 
 
 def get_exec_script_from_objective(

@@ -768,6 +768,42 @@ def test_get_trial_metrics(katib_client, test_name, kwargs, expected_output):
     print("test execution complete")
 
 
+def test_tune_reuses_hugging_face_search_space(katib_client):
+    lr = katib.search.double(min=1e-5, max=5e-5)
+    rank = katib.search.int(min=4, max=16)
+    trainer = HuggingFaceTrainerParams(
+        training_parameters=transformers.TrainingArguments(
+            output_dir="test_tune_api", learning_rate=lr
+        )
+    )
+    trainer.lora_config.r = rank
+
+    with patch.object(katib_client, "create_experiment") as create:
+        for name in ("first", "second"):
+            katib_client.tune(
+                name=name,
+                model_provider_parameters=HuggingFaceModelParams(
+                    model_uri="hf://google-bert/bert-base-cased",
+                    transformer_type=transformers.AutoModelForSequenceClassification,
+                ),
+                dataset_provider_parameters=HuggingFaceDatasetParams(repo_id="imdb"),
+                trainer_parameters=trainer,
+                resources_per_trial=types.TrainerResources(1, 1, {"cpu": "1"}),
+                objective_metric_name="train_loss",
+            )
+            spec = create.call_args.args[0].spec
+            assert [p.name for p in spec.parameters] == ["learning_rate", "r"]
+            assert [p.reference for p in spec.trial_template.trial_parameters] == [
+                "learning_rate",
+                "r",
+            ]
+
+    assert trainer.training_parameters.hub_token is None
+    assert trainer.training_parameters.learning_rate is lr
+    assert trainer.lora_config.r is rank
+    assert lr.name is None and rank.name is None
+
+
 @pytest.mark.parametrize("test_name,kwargs,expected_output", test_tune_data)
 def test_tune(katib_client, test_name, kwargs, expected_output):
     """
