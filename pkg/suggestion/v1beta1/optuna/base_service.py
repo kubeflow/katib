@@ -85,8 +85,6 @@ class BaseOptunaService(object):
     def _tell(self, trials):
         for trial in trials:
             if trial.name not in self.recorded_trial_names:
-                self.recorded_trial_names.add(trial.name)
-
                 value = float(trial.target_metric.value)
                 assignments_key = self._get_assignments_key(trial.assignments)
                 optuna_trial_numbers = self.assignments_to_optuna_number[
@@ -96,6 +94,9 @@ class BaseOptunaService(object):
                 if len(optuna_trial_numbers) != 0:
                     trial_number = optuna_trial_numbers.pop(0)
                     self.study.tell(trial_number, value)
+                    # Recorded only once the trial is in the study: a tell that
+                    # fails has to keep raising on the retry, not skip the trial.
+                    self.recorded_trial_names.add(trial.name)
                 else:
                     raise ValueError(
                         "An unknown trial has been passed in the GetSuggestion request."
