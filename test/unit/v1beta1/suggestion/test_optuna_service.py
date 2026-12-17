@@ -23,6 +23,7 @@ from pkg.suggestion.v1beta1.internal.search_space import (
     HyperParameter,
     HyperParameterSearchSpace,
 )
+from pkg.suggestion.v1beta1.internal.trial import Assignment, Trial
 from pkg.suggestion.v1beta1.optuna.base_service import BaseOptunaService
 from pkg.suggestion.v1beta1.optuna.service import OptunaService
 
@@ -602,3 +603,58 @@ class TestOptunaUnsupportedDistribution:
 
 if __name__ == "__main__":
     pytest.main()
+
+
+class TestOptunaTellRetry:
+    """A tell that fails must not mark the trial recorded, so the retry raises again."""
+
+    def _service(self):
+        experiment = api_pb2.Experiment(
+            name="test",
+            spec=api_pb2.ExperimentSpec(
+                algorithm=api_pb2.AlgorithmSpec(
+                    algorithm_name="grid",
+                    algorithm_settings=[
+                        api_pb2.AlgorithmSetting(name="random_state", value="71")
+                    ],
+                ),
+                objective=api_pb2.ObjectiveSpec(type=api_pb2.MAXIMIZE, goal=0.9),
+                parameter_specs=api_pb2.ExperimentSpec.ParameterSpecs(
+                    parameters=[
+                        api_pb2.ParameterSpec(
+                            name="width",
+                            parameter_type=api_pb2.INT,
+                            feasible_space=api_pb2.FeasibleSpace(
+                                max="4", min="1", step="1", list=[]
+                            ),
+                        ),
+                    ]
+                ),
+            ),
+        )
+        return BaseOptunaService(
+            algorithm_name="grid",
+            algorithm_config={},
+            search_space=HyperParameterSearchSpace.convert(experiment),
+        )
+
+    def test_unknown_trial_raises_on_every_attempt(self):
+        # A fresh instance has no assignment bookkeeping, which is the state a
+        # restarted service is in when it receives the retried request.
+        service = self._service()
+        trial = Trial(
+            name="trial-1",
+            assignments=[Assignment(name="width", value="4")],
+            target_metric=api_pb2.Metric(name="accuracy", value="0.75"),
+            metric_name="accuracy",
+            additional_metrics=[],
+            labels=[],
+        )
+
+        with pytest.raises(ValueError):
+            service._tell([trial])
+
+        # Before the fix the name was recorded by the failed attempt, so this
+        # second call skipped the trial and returned quietly.
+        with pytest.raises(ValueError):
+            service._tell([trial])
