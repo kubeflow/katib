@@ -601,6 +601,30 @@ class TestOptuna:
         _, _, code, _ = utils.call_validate(self.test_server, experiment_spec)
         assert code == result
 
+    @pytest.mark.parametrize(
+        "low, high, step",
+        [
+            pytest.param("0", "0.3", "0", id="zero-step"),
+            pytest.param("0.5", "0.1", "0.1", id="reversed-bounds"),
+        ],
+    )
+    def test_validate_invalid_grid_range(self, low, high, step):
+        spec = api_pb2.ExperimentSpec(
+            algorithm=api_pb2.AlgorithmSpec(algorithm_name="grid"),
+            max_trial_count=1,
+        )
+        spec.parameter_specs.parameters.add(
+            name="x",
+            parameter_type=api_pb2.DOUBLE,
+            feasible_space=api_pb2.FeasibleSpace(min=low, max=high, step=step),
+        )
+
+        _, _, code, details = utils.call_validate(self.test_server, spec)
+
+        assert code == grpc.StatusCode.INVALID_ARGUMENT
+        assert details.startswith("failed to validate parameters(")
+        assert details.endswith("Invalid grid range for parameter x")
+
 
 class TestOptunaUnsupportedDistribution:
     @pytest.mark.parametrize(
