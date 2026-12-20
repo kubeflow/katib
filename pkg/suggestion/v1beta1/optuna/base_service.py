@@ -85,8 +85,6 @@ class BaseOptunaService(object):
     def _tell(self, trials):
         for trial in trials:
             if trial.name not in self.recorded_trial_names:
-                self.recorded_trial_names.add(trial.name)
-
                 value = float(trial.target_metric.value)
                 assignments_key = self._get_assignments_key(trial.assignments)
                 optuna_trial_numbers = self.assignments_to_optuna_number[
@@ -94,8 +92,36 @@ class BaseOptunaService(object):
                 ]
 
                 if len(optuna_trial_numbers) != 0:
-                    trial_number = optuna_trial_numbers.pop(0)
-                    self.study.tell(trial_number, value)
+                    # Popped only once tell succeeds: a tell that fails has to
+                    # leave the number in place, so the retry passes the same
+                    # trial number instead of raising an unknown-trial error.
+                    #
+                    # skip_if_finished covers the other half of the same case.
+                    # Optuna commits the result in a finally block, so a sampler
+                    # callback that raises after the commit, which GridSampler
+                    # does when it calls Study.stop() on the last grid point,
+                    # leaves the trial COMPLETE while the number is still queued
+                    # here. The retry has to accept that result rather than fail
+                    # on a complete trial.
+                    told_trial = self.study.tell(
+                        optuna_trial_numbers[0], value, skip_if_finished=True
+                    )
+                    # Only the result this request carries is reconciled. A trial
+                    # that ended in another state, or with another value, is a
+                    # real inconsistency and must not be dropped silently.
+                    if (
+                        told_trial.state != optuna.trial.TrialState.COMPLETE
+                        or told_trial.value != value
+                    ):
+                        raise ValueError(
+                            f"Trial {told_trial.number} is already "
+                            f"{told_trial.state.name} with value "
+                            f"{told_trial.value}, cannot record {value} for it."
+                        )
+                    optuna_trial_numbers.pop(0)
+                    # Recorded only once the trial is in the study: a tell that
+                    # fails has to keep raising on the retry, not skip the trial.
+                    self.recorded_trial_names.add(trial.name)
                 else:
                     raise ValueError(
                         "An unknown trial has been passed in the GetSuggestion request."
