@@ -336,3 +336,30 @@ func TestParseTimestampUnixFloat(t *testing.T) {
 		t.Fatalf("Unexpected timestamp (-want,+got):\n%s", diff)
 	}
 }
+
+func TestParseTimestampFractionalOrder(t *testing.T) {
+	testCases := map[string]struct {
+		timestamp float64
+		expected  string
+	}{
+		"whole second":   {timestamp: 1638422847, expected: "2021-12-02T05:27:27Z"},
+		"quarter second": {timestamp: 1638422847.25, expected: "2021-12-02T05:27:27.25Z"},
+		"half second":    {timestamp: 1638422847.5, expected: "2021-12-02T05:27:27.5Z"},
+		"five digits":    {timestamp: 1638422847.28721, expected: "2021-12-02T05:27:27.28721Z"},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			if got := parseTimestamp(tc.timestamp); got != tc.expected {
+				t.Errorf("parseTimestamp(%v) = %q, want %q", tc.timestamp, got, tc.expected)
+			}
+		})
+	}
+
+	// Observation logs are stored and read ORDER BY time, so the timestamps of
+	// two metrics reported in the same second must sort in reporting order.
+	early, late := parseTimestamp(1638422847.25), parseTimestamp(1638422847.5)
+	if early >= late {
+		t.Errorf("timestamp at .25 (%q) does not sort before .5 (%q)", early, late)
+	}
+}
