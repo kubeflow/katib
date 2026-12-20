@@ -92,8 +92,11 @@ class BaseOptunaService(object):
                 ]
 
                 if len(optuna_trial_numbers) != 0:
-                    trial_number = optuna_trial_numbers.pop(0)
-                    self.study.tell(trial_number, value)
+                    # Popped only once tell succeeds: a tell that fails has to
+                    # leave the number in place, so the retry passes the same
+                    # trial number instead of raising an unknown-trial error.
+                    self.study.tell(optuna_trial_numbers[0], value)
+                    optuna_trial_numbers.pop(0)
                     # Recorded only once the trial is in the study: a tell that
                     # fails has to keep raising on the retry, not skip the trial.
                     self.recorded_trial_names.add(trial.name)
