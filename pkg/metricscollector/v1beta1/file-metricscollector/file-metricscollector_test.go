@@ -337,6 +337,26 @@ func TestParseTimestampUnixFloat(t *testing.T) {
 	}
 }
 
+func TestParseTimestampNegativeUnixFloat(t *testing.T) {
+	testCases := map[string]struct {
+		timestamp float64
+		expected  string
+	}{
+		"quarter before the epoch": {timestamp: -0.25, expected: "1969-12-31T23:59:59.75Z"},
+		"half before the epoch":    {timestamp: -0.5, expected: "1969-12-31T23:59:59.5Z"},
+		"1.25 before the epoch":    {timestamp: -1.25, expected: "1969-12-31T23:59:58.75Z"},
+		"negative whole second":    {timestamp: -1, expected: "1969-12-31T23:59:59Z"},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			if got := parseTimestamp(tc.timestamp); got != tc.expected {
+				t.Errorf("parseTimestamp(%v) = %q, want %q", tc.timestamp, got, tc.expected)
+			}
+		})
+	}
+}
+
 func TestParseTimestampFractionalOrder(t *testing.T) {
 	testCases := map[string]struct {
 		timestamp float64
@@ -357,9 +377,31 @@ func TestParseTimestampFractionalOrder(t *testing.T) {
 	}
 
 	// Observation logs are stored and read ORDER BY time, so the timestamps of
-	// two metrics reported in the same second must sort in reporting order.
-	early, late := parseTimestamp(1638422847.25), parseTimestamp(1638422847.5)
-	if early >= late {
-		t.Errorf("timestamp at .25 (%q) does not sort before .5 (%q)", early, late)
+	// two metrics reported in the same second must sort in reporting order. The
+	// strings are compared as times, not as text: "...27Z" sorts after
+	// "...27.25Z" lexically while being earlier.
+	orderCases := map[string]struct {
+		early float64
+		late  float64
+	}{
+		"quarter before half":  {early: 1638422847.25, late: 1638422847.5},
+		"whole before quarter": {early: 1638422847, late: 1638422847.25},
+	}
+
+	for name, tc := range orderCases {
+		t.Run(name, func(t *testing.T) {
+			early, err := time.Parse(time.RFC3339Nano, parseTimestamp(tc.early))
+			if err != nil {
+				t.Fatalf("parseTimestamp(%v) is not RFC3339Nano: %v", tc.early, err)
+			}
+			late, err := time.Parse(time.RFC3339Nano, parseTimestamp(tc.late))
+			if err != nil {
+				t.Fatalf("parseTimestamp(%v) is not RFC3339Nano: %v", tc.late, err)
+			}
+
+			if !early.Before(late) {
+				t.Errorf("timestamp at %v (%q) does not sort before %v (%q)", tc.early, early, tc.late, late)
+			}
+		})
 	}
 }

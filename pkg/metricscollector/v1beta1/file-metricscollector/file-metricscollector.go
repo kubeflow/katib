@@ -240,6 +240,14 @@ func parseTimestamp(timestamp interface{}) string {
 			}
 		}
 
+		if floatTimestamp < 0 {
+			// The sign belongs to the seconds part, so a negative fraction has to
+			// count backwards from the epoch too: -0.25 is 250ms before it, not
+			// 250ms after. Checking the float rather than sec also covers -0.x,
+			// where the seconds part parses as 0.
+			nanoSec = -nanoSec
+		}
+
 		return time.Unix(sec, nanoSec).UTC().Format(time.RFC3339Nano)
 	}
 }
