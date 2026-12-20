@@ -95,7 +95,29 @@ class BaseOptunaService(object):
                     # Popped only once tell succeeds: a tell that fails has to
                     # leave the number in place, so the retry passes the same
                     # trial number instead of raising an unknown-trial error.
-                    self.study.tell(optuna_trial_numbers[0], value)
+                    #
+                    # skip_if_finished covers the other half of the same case.
+                    # Optuna commits the result in a finally block, so a sampler
+                    # callback that raises after the commit, which GridSampler
+                    # does when it calls Study.stop() on the last grid point,
+                    # leaves the trial COMPLETE while the number is still queued
+                    # here. The retry has to accept that result rather than fail
+                    # on a complete trial.
+                    told_trial = self.study.tell(
+                        optuna_trial_numbers[0], value, skip_if_finished=True
+                    )
+                    # Only the result this request carries is reconciled. A trial
+                    # that ended in another state, or with another value, is a
+                    # real inconsistency and must not be dropped silently.
+                    if (
+                        told_trial.state != optuna.trial.TrialState.COMPLETE
+                        or told_trial.value != value
+                    ):
+                        raise ValueError(
+                            f"Trial {told_trial.number} is already "
+                            f"{told_trial.state.name} with value "
+                            f"{told_trial.value}, cannot record {value} for it."
+                        )
                     optuna_trial_numbers.pop(0)
                     # Recorded only once the trial is in the study: a tell that
                     # fails has to keep raising on the retry, not skip the trial.
