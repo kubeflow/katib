@@ -51,14 +51,14 @@ func TestCollectObservationLog(t *testing.T) {
 			expected: &v1beta1.ObservationLog{
 				MetricLogs: []*v1beta1.MetricLog{
 					{
-						TimeStamp: "2021-12-02T05:27:27.000028721Z",
+						TimeStamp: "2021-12-02T05:27:27.28721Z",
 						Metric: &v1beta1.Metric{
 							Name:  "loss",
 							Value: "0.22082142531871796",
 						},
 					},
 					{
-						TimeStamp: "2021-12-02T05:27:27.000287801Z",
+						TimeStamp: "2021-12-02T05:27:27.287801Z",
 						Metric: &v1beta1.Metric{
 							Name:  "acc",
 							Value: "0.9349666833877563",
@@ -323,6 +323,84 @@ invalid INFO     {metricName: loss, metricValue: 0.3634}`,
 			observationLogCmpOpts := cmpopts.IgnoreUnexported(v1beta1.ObservationLog{}, v1beta1.MetricLog{}, v1beta1.Metric{})
 			if diff := cmp.Diff(test.expected, actual, observationLogCmpOpts); len(diff) != 0 {
 				t.Errorf("Unexpected parsed result (-want,+got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestParseTimestampUnixFloat(t *testing.T) {
+	got := parseTimestamp(1638422847.28721)
+	want := "2021-12-02T05:27:27.28721Z"
+
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Fatalf("Unexpected timestamp (-want,+got):\n%s", diff)
+	}
+}
+
+func TestParseTimestampNegativeUnixFloat(t *testing.T) {
+	testCases := map[string]struct {
+		timestamp float64
+		expected  string
+	}{
+		"quarter before the epoch": {timestamp: -0.25, expected: "1969-12-31T23:59:59.75Z"},
+		"half before the epoch":    {timestamp: -0.5, expected: "1969-12-31T23:59:59.5Z"},
+		"1.25 before the epoch":    {timestamp: -1.25, expected: "1969-12-31T23:59:58.75Z"},
+		"negative whole second":    {timestamp: -1, expected: "1969-12-31T23:59:59Z"},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			if got := parseTimestamp(tc.timestamp); got != tc.expected {
+				t.Errorf("parseTimestamp(%v) = %q, want %q", tc.timestamp, got, tc.expected)
+			}
+		})
+	}
+}
+
+func TestParseTimestampFractionalOrder(t *testing.T) {
+	testCases := map[string]struct {
+		timestamp float64
+		expected  string
+	}{
+		"whole second":   {timestamp: 1638422847, expected: "2021-12-02T05:27:27Z"},
+		"quarter second": {timestamp: 1638422847.25, expected: "2021-12-02T05:27:27.25Z"},
+		"half second":    {timestamp: 1638422847.5, expected: "2021-12-02T05:27:27.5Z"},
+		"five digits":    {timestamp: 1638422847.28721, expected: "2021-12-02T05:27:27.28721Z"},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			if got := parseTimestamp(tc.timestamp); got != tc.expected {
+				t.Errorf("parseTimestamp(%v) = %q, want %q", tc.timestamp, got, tc.expected)
+			}
+		})
+	}
+
+	// Observation logs are stored and read ORDER BY time, so the timestamps of
+	// two metrics reported in the same second must sort in reporting order. The
+	// strings are compared as times, not as text: "...27Z" sorts after
+	// "...27.25Z" lexically while being earlier.
+	orderCases := map[string]struct {
+		early float64
+		late  float64
+	}{
+		"quarter before half":  {early: 1638422847.25, late: 1638422847.5},
+		"whole before quarter": {early: 1638422847, late: 1638422847.25},
+	}
+
+	for name, tc := range orderCases {
+		t.Run(name, func(t *testing.T) {
+			early, err := time.Parse(time.RFC3339Nano, parseTimestamp(tc.early))
+			if err != nil {
+				t.Fatalf("parseTimestamp(%v) is not RFC3339Nano: %v", tc.early, err)
+			}
+			late, err := time.Parse(time.RFC3339Nano, parseTimestamp(tc.late))
+			if err != nil {
+				t.Fatalf("parseTimestamp(%v) is not RFC3339Nano: %v", tc.late, err)
+			}
+
+			if !early.Before(late) {
+				t.Errorf("timestamp at %v (%q) does not sort before %v (%q)", tc.early, early, tc.late, late)
 			}
 		})
 	}

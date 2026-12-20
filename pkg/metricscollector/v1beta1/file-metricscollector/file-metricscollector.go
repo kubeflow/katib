@@ -217,21 +217,35 @@ func parseTimestamp(timestamp interface{}) string {
 		}
 
 		stringTimestamp = strconv.FormatFloat(floatTimestamp, 'f', -1, 64)
-		t := strings.Split(stringTimestamp, ".")
+		secPart, fracPart, hasFrac := strings.Cut(stringTimestamp, ".")
 
-		sec, err := strconv.ParseInt(t[0], 10, 64)
+		sec, err := strconv.ParseInt(secPart, 10, 64)
 		if err != nil {
 			klog.Warningf("Failed to parse timestamp; %v", err)
 			return ""
 		}
 
-		var nanoSec int64 = 0
-		if len(t) == 2 {
-			nanoSec, err = strconv.ParseInt(t[1], 10, 64)
+		var nanoSec int64
+		if hasFrac && fracPart != "" {
+			if len(fracPart) > 9 {
+				fracPart = fracPart[:9]
+			} else if len(fracPart) < 9 {
+				fracPart += strings.Repeat("0", 9-len(fracPart))
+			}
+
+			nanoSec, err = strconv.ParseInt(fracPart, 10, 64)
 			if err != nil {
 				klog.Warningf("Failed to parse timestamp; %v", err)
 				return ""
 			}
+		}
+
+		if floatTimestamp < 0 {
+			// The sign belongs to the seconds part, so a negative fraction has to
+			// count backwards from the epoch too: -0.25 is 250ms before it, not
+			// 250ms after. Checking the float rather than sec also covers -0.x,
+			// where the seconds part parses as 0.
+			nanoSec = -nanoSec
 		}
 
 		return time.Unix(sec, nanoSec).UTC().Format(time.RFC3339Nano)
