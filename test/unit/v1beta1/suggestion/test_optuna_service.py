@@ -658,3 +658,75 @@ class TestOptunaTellRetry:
         # second call skipped the trial and returned quietly.
         with pytest.raises(ValueError):
             service._tell([trial])
+
+
+class TestOptunaTellOrdering:
+    """A tell that fails must leave the trial number queued for the retry."""
+
+    def _service_with_pending_trial(self):
+        experiment = api_pb2.Experiment(
+            name="test",
+            spec=api_pb2.ExperimentSpec(
+                algorithm=api_pb2.AlgorithmSpec(
+                    algorithm_name="grid",
+                    algorithm_settings=[
+                        api_pb2.AlgorithmSetting(name="random_state", value="71")
+                    ],
+                ),
+                objective=api_pb2.ObjectiveSpec(type=api_pb2.MAXIMIZE, goal=0.9),
+                parameter_specs=api_pb2.ExperimentSpec.ParameterSpecs(
+                    parameters=[
+                        api_pb2.ParameterSpec(
+                            name="width",
+                            parameter_type=api_pb2.INT,
+                            feasible_space=api_pb2.FeasibleSpace(
+                                max="4", min="1", step="1", list=[]
+                            ),
+                        ),
+                    ]
+                ),
+            ),
+        )
+        service = BaseOptunaService(
+            algorithm_name="grid",
+            algorithm_config={},
+            search_space=HyperParameterSearchSpace.convert(experiment),
+        )
+        assignments = service._ask(1)[0]
+        key = service._get_assignments_key(assignments)
+        number = service.assignments_to_optuna_number[key][0]
+        trial = Trial(
+            name="trial-1",
+            assignments=assignments,
+            target_metric=api_pb2.Metric(name="accuracy", value="0.75"),
+            metric_name="accuracy",
+            additional_metrics=[],
+            labels=[],
+        )
+        return service, key, number, trial
+
+    def test_failed_tell_keeps_the_number_for_the_retry(self, monkeypatch):
+        service, key, number, trial = self._service_with_pending_trial()
+        passed_numbers = []
+        real_tell = service.study.tell
+
+        def flaky_tell(*args, **kwargs):
+            passed_numbers.append(args[0])
+            if len(passed_numbers) == 1:
+                raise RuntimeError("simulated write failure before the tell lands")
+            return real_tell(*args, **kwargs)
+
+        monkeypatch.setattr(service.study, "tell", flaky_tell)
+
+        with pytest.raises(RuntimeError):
+            service._tell([trial])
+
+        # The failed attempt must leave the number queued, so the retry replays it
+        # instead of running out and raising an unknown-trial error.
+        assert service.assignments_to_optuna_number[key] == [number]
+
+        service._tell([trial])
+
+        assert passed_numbers == [number, number]
+        assert service.assignments_to_optuna_number[key] == []
+        assert "trial-1" in service.recorded_trial_names
