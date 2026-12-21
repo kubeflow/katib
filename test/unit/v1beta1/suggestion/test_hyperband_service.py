@@ -192,5 +192,64 @@ class TestHyperband(unittest.TestCase):
         self.assertEqual(2, len(response.parameter_assignments))
 
 
+    def _validate_algorithm_settings(self, settings, parallel_trial_count=9):
+        experiment = api_pb2.Experiment(
+            name="test-hyperband-validation",
+            spec=api_pb2.ExperimentSpec(
+                parallel_trial_count=parallel_trial_count,
+                parameter_specs=api_pb2.ExperimentSpec.ParameterSpecs(
+                    parameters=[
+                        api_pb2.ParameterSpec(
+                            name="param-1",
+                            parameter_type=api_pb2.INT,
+                            feasible_space=api_pb2.FeasibleSpace(
+                                max="9", min="1", list=[]),
+                        ),
+                    ]
+                ),
+                algorithm=api_pb2.AlgorithmSpec(
+                    algorithm_name="hyperband",
+                    algorithm_settings=settings,
+                ),
+            ),
+        )
+
+        request = api_pb2.ValidateAlgorithmSettingsRequest(experiment=experiment)
+        validate = self.test_server.invoke_unary_unary(
+            method_descriptor=(api_pb2.DESCRIPTOR
+                               .services_by_name['Suggestion']
+                               .methods_by_name['ValidateAlgorithmSettings']),
+            invocation_metadata={},
+            request=request, timeout=1)
+        _, _, code, details = validate.termination()
+        return code, details
+
+    def test_validate_algorithm_settings_zero_rl(self):
+        # r_l is used as math.log(r_l), so zero must be rejected here rather than
+        # raising a math domain error out of the handler.
+        code, details = self._validate_algorithm_settings([
+            api_pb2.AlgorithmSetting(name="r_l", value="0"),
+            api_pb2.AlgorithmSetting(name="resource_name", value="param-1"),
+        ])
+        self.assertEqual(code, grpc.StatusCode.INVALID_ARGUMENT)
+        self.assertEqual("r_l must be a positive float number.", details)
+
+    def test_validate_algorithm_settings_eta_one(self):
+        # eta is the base of math.log, so one would divide by zero.
+        code, _ = self._validate_algorithm_settings([
+            api_pb2.AlgorithmSetting(name="r_l", value="10"),
+            api_pb2.AlgorithmSetting(name="eta", value="1"),
+            api_pb2.AlgorithmSetting(name="resource_name", value="param-1"),
+        ])
+        self.assertEqual(code, grpc.StatusCode.OK)
+
+    def test_validate_algorithm_settings_valid(self):
+        code, _ = self._validate_algorithm_settings([
+            api_pb2.AlgorithmSetting(name="r_l", value="10"),
+            api_pb2.AlgorithmSetting(name="eta", value="3"),
+            api_pb2.AlgorithmSetting(name="resource_name", value="param-1"),
+        ])
+        self.assertEqual(code, grpc.StatusCode.OK)
+
 if __name__ == '__main__':
     unittest.main()
