@@ -74,6 +74,37 @@ class PbtService(api_pb2_grpc.SuggestionServicer, HealthServicer):
                 "or be between 0 and 1, inclusive, to resample",
             )
 
+        for param in request.experiment.spec.parameter_specs.parameters:
+            if param.parameter_type not in (api_pb2.INT, api_pb2.DOUBLE):
+                continue
+            step = param.feasible_space.step
+            # An INT parameter falls back to a step of 1 when it is left empty, but a
+            # DOUBLE parameter has no such default and the sampler cannot build its
+            # grid without one.
+            if step == "":
+                if param.parameter_type == api_pb2.INT:
+                    continue
+                return self._set_validate_context_error(
+                    context,
+                    "Param({}) requires a step for the pbt algorithm".format(
+                        param.name
+                    ),
+                )
+            try:
+                step_value = float(step)
+            except ValueError:
+                return self._set_validate_context_error(
+                    context,
+                    "Param({}) step should be a number, got: {}".format(
+                        param.name, step
+                    ),
+                )
+            if step_value <= 0:
+                return self._set_validate_context_error(
+                    context,
+                    "Param({}) step should be greater than 0".format(param.name),
+                )
+
         return api_pb2.ValidateAlgorithmSettingsReply()
 
     def GetSuggestions(self, request, context):
