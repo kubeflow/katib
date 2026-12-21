@@ -265,14 +265,17 @@ class HyperbandService(api_pb2_grpc.SuggestionServicer, HealthServicer):
                 context, "r_l must be a positive float number."
             )
         else:
-            if rl < 0:
+            if rl <= 0:
                 return self._set_validate_context_error(
                     context, "r_l must be a positive float number."
                 )
 
         if "eta" in setting_dict:
             eta = int(float(setting_dict["eta"]))
-            if eta <= 0:
+            if eta <= 1:
+                # eta is the base of every log in the bracket math below, so 1 would
+                # divide by log(1) == 0. Fall back to the default like the other
+                # out-of-range values.
                 eta = 3
         else:
             eta = 3
