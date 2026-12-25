@@ -265,13 +265,18 @@ class HyperbandService(api_pb2_grpc.SuggestionServicer, HealthServicer):
                 context, "r_l must be a positive float number."
             )
         else:
-            if rl < 0:
+            if not math.isfinite(rl) or rl < 0:
                 return self._set_validate_context_error(
                     context, "r_l must be a positive float number."
                 )
 
         if "eta" in setting_dict:
-            eta = int(float(setting_dict["eta"]))
+            try:
+                eta = int(float(setting_dict["eta"]))
+            except (ValueError, OverflowError):
+                return self._set_validate_context_error(
+                    context, "eta must be a positive integer."
+                )
             if eta <= 0:
                 eta = 3
         else:
