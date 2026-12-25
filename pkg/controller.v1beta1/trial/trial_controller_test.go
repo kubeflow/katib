@@ -31,7 +31,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/client-go/tools/record"
 	"k8s.io/utils/ptr"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/config"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
@@ -456,6 +459,45 @@ func TestGetObjectiveMetricValue(t *testing.T) {
 	}
 	_, err = getMetrics(invalidLogs, metricStrategies)
 	g.Expect(err).To(gomega.HaveOccurred())
+}
+
+func TestReconcileJobNotControlledByTrial(t *testing.T) {
+	g := gomega.NewGomegaWithT(t)
+
+	const foreignBatchJobName = "test-job-not-owned-by-trial"
+	foreignBatchJobKey := types.NamespacedName{Name: foreignBatchJobName, Namespace: namespace}
+
+	// A BatchJob that Katib has not created for any Trial.
+	foreignBatchJob := &batchv1.Job{
+		TypeMeta: metav1.TypeMeta{
+			APIVersion: "batch/v1",
+			Kind:       "Job",
+		},
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      foreignBatchJobName,
+			Namespace: namespace,
+		},
+	}
+
+	// A completed Trial whose runSpec points at that BatchJob.
+	trial := newFakeTrialBatchJob(commonv1beta1.StdOutCollector, "test-foreign-batch-job", foreignBatchJobName)
+	trial.UID = "2ba5dcc7-7d3e-4cf5-9d6f-4f1b2b1a8f4d"
+	trial.MarkTrialStatusSucceeded(corev1.ConditionTrue, "test-reason", "test-message")
+
+	c := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithObjects(foreignBatchJob).Build()
+	r := &ReconcileTrial{
+		Client:   c,
+		scheme:   scheme.Scheme,
+		recorder: record.NewFakeRecorder(10),
+	}
+
+	desiredJob, err := r.getDesiredJobSpec(trial)
+	g.Expect(err).NotTo(gomega.HaveOccurred())
+
+	// Expect that the completed Trial leaves the BatchJob it does not control in place.
+	_, err = r.reconcileJob(trial, desiredJob)
+	g.Expect(err).NotTo(gomega.HaveOccurred())
+	g.Expect(c.Get(ctx, foreignBatchJobKey, &batchv1.Job{})).Should(gomega.Succeed())
 }
 
 func newFakeTrialBatchJob(mcType commonv1beta1.CollectorKind, trialName, jobName string) *trialsv1beta1.Trial {
