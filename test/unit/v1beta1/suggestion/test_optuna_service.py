@@ -566,6 +566,33 @@ class TestOptuna:
         _, _, code, _ = utils.call_validate(self.test_server, experiment_spec)
         assert code == result
 
+    @pytest.mark.parametrize(
+        ["max_trial_count", "result"],
+        [
+            [1, grpc.StatusCode.OK],
+            [1000000, grpc.StatusCode.OK],
+            [1000001, grpc.StatusCode.INVALID_ARGUMENT],
+        ],
+    )
+    def test_validate_large_grid_without_enumerating(self, max_trial_count, result):
+        parameters = [
+            api_pb2.ParameterSpec(
+                name=f"param-{i}",
+                parameter_type=api_pb2.INT,
+                feasible_space=api_pb2.FeasibleSpace(min="1", max="10", step="1"),
+            )
+            for i in range(6)
+        ]
+        experiment_spec = api_pb2.ExperimentSpec(
+            max_trial_count=max_trial_count,
+            algorithm=api_pb2.AlgorithmSpec(algorithm_name="grid"),
+            parameter_specs=api_pb2.ExperimentSpec.ParameterSpecs(
+                parameters=parameters
+            ),
+        )
+        _, _, code, _ = utils.call_validate(self.test_server, experiment_spec)
+        assert code == result
+
 
 class TestOptunaUnsupportedDistribution:
     @pytest.mark.parametrize(
