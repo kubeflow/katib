@@ -191,6 +191,53 @@ class TestHyperband(unittest.TestCase):
         self.assertEqual(code, grpc.StatusCode.OK)
         self.assertEqual(2, len(response.parameter_assignments))
 
+    def test_validate_algorithm_settings_invalid_eta_and_non_finite_rl(self):
+        cases = [
+            ("eta=abc", [("r_l", "10"), ("eta", "abc"), ("resource_name", "param-1")]),
+            ("eta empty", [("r_l", "10"), ("eta", ""), ("resource_name", "param-1")]),
+            ("r_l=inf", [("r_l", "inf"), ("resource_name", "param-1")]),
+            ("r_l=nan", [("r_l", "nan"), ("resource_name", "param-1")]),
+        ]
+        for label, settings in cases:
+            with self.subTest(label=label):
+                experiment = api_pb2.Experiment(
+                    name="hyperband-parse-test",
+                    spec=api_pb2.ExperimentSpec(
+                        parallel_trial_count=9,
+                        parameter_specs=api_pb2.ExperimentSpec.ParameterSpecs(
+                            parameters=[
+                                api_pb2.ParameterSpec(
+                                    name="param-1",
+                                    parameter_type=api_pb2.INT,
+                                    feasible_space=api_pb2.FeasibleSpace(
+                                        max="9", min="1", list=[]
+                                    ),
+                                )
+                            ]
+                        ),
+                        algorithm=api_pb2.AlgorithmSpec(
+                            algorithm_name="hyperband",
+                            algorithm_settings=[
+                                api_pb2.AlgorithmSetting(name=n, value=v)
+                                for n, v in settings
+                            ],
+                        ),
+                    ),
+                )
+                request = api_pb2.ValidateAlgorithmSettingsRequest(experiment=experiment)
+                validate = self.test_server.invoke_unary_unary(
+                    method_descriptor=(
+                        api_pb2.DESCRIPTOR.services_by_name["Suggestion"]
+                        .methods_by_name["ValidateAlgorithmSettings"]
+                    ),
+                    invocation_metadata={},
+                    request=request,
+                    timeout=1,
+                )
+                _, _, code, details = validate.termination()
+                self.assertEqual(code, grpc.StatusCode.INVALID_ARGUMENT)
+                self.assertTrue(details)
+
 
 if __name__ == '__main__':
     unittest.main()
