@@ -17,6 +17,7 @@ import inspect
 import json
 import logging
 import os
+import shlex
 import textwrap
 from typing import Any, Callable, Dict, List, Optional, Union
 
@@ -118,16 +119,22 @@ def validate_objective_function(objective: Callable):
 def format_pip_index_urls(
     pip_index_urls: List[str] = ["https://pypi.org/simple"],
 ) -> str:
-    index_url = f"--index-url {pip_index_urls[0]}"
+    # The result is pasted into a shell script, so quote every URL: a "&" or ";"
+    # in a URL would otherwise be read by the shell.
+    index_url = f"--index-url {shlex.quote(pip_index_urls[0])}"
     for url in pip_index_urls[1:]:
-        index_url += f" --extra-index-url {url}"
+        index_url += f" --extra-index-url {shlex.quote(url)}"
     return index_url
 
 
 def get_script_for_python_packages(
     packages_to_install, pip_index_urls=["https://pypi.org/simple"]
 ):
-    packages_str = " ".join([str(package) for package in packages_to_install])
+    # Quote each requirement so version specifiers such as "numpy<2" or
+    # "torch>=2.0" reach pip instead of being read as shell redirects.
+    packages_str = " ".join(
+        shlex.quote(str(package)) for package in packages_to_install
+    )
 
     script_for_python_packages = textwrap.dedent(
         f"""
