@@ -97,6 +97,50 @@ func TestValidateExperiment(t *testing.T) {
 			},
 			testDescription: "Name is invalid",
 		},
+		{
+			instance: func() *experimentsv1beta1.Experiment {
+				i := newFakeInstance()
+				i.Name = "my.experiment"
+				return i
+			}(),
+			wantErr: field.ErrorList{
+				field.Invalid(field.NewPath("metadata").Child("name"), "", ""),
+			},
+			testDescription: "Name contains a dot",
+		},
+		{
+			instance: func() *experimentsv1beta1.Experiment {
+				i := newFakeInstance()
+				i.Name = "test_name"
+				return i
+			}(),
+			wantErr: field.ErrorList{
+				field.Invalid(field.NewPath("metadata").Child("name"), "", ""),
+			},
+			testDescription: "Name contains an underscore",
+		},
+		{
+			instance: func() *experimentsv1beta1.Experiment {
+				i := newFakeInstance()
+				i.Name = "test-"
+				return i
+			}(),
+			wantErr: field.ErrorList{
+				field.Invalid(field.NewPath("metadata").Child("name"), "", ""),
+			},
+			testDescription: "Name ends with a hyphen",
+		},
+		{
+			instance: func() *experimentsv1beta1.Experiment {
+				i := newFakeInstance()
+				i.Name = "test-Experiment"
+				return i
+			}(),
+			wantErr: field.ErrorList{
+				field.Invalid(field.NewPath("metadata").Child("name"), "", ""),
+			},
+			testDescription: "Name contains an upper case character after a valid prefix",
+		},
 		// Objective
 		{
 			instance: func() *experimentsv1beta1.Experiment {
