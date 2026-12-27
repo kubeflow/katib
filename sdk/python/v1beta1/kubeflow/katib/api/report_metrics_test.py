@@ -102,3 +102,15 @@ def test_report_metrics(
     except Exception as e:
         assert type(e) is expected_output
     print("test execution complete")
+
+
+def test_report_metrics_without_service_account_namespace(mock_report_observation_log):
+    """report_metrics only talks to the DB Manager, so it must work in a Trial Pod
+    that does not mount the ServiceAccount (automountServiceAccountToken: false)."""
+    with patch("os.getenv", return_value="example"), patch(
+        "kubeflow.katib.utils.utils.get_current_k8s_namespace",
+        side_effect=FileNotFoundError,
+    ):
+        report_metrics(metrics={"result": 0.99}, timeout=constants.DEFAULT_TIMEOUT)
+
+    mock_report_observation_log.ReportObservationLog.assert_called_once()

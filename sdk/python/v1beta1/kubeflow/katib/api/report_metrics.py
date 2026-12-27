@@ -45,7 +45,6 @@ def report_metrics(
     """
 
     # Get Trial's namespace and name
-    namespace = utils.get_current_k8s_namespace()
     name = os.getenv("KATIB_TRIAL_NAME")
     if name is None:
         raise ValueError("The Trial name is not passed to environment variables")
@@ -77,6 +76,9 @@ def report_metrics(
             timeout=timeout,
         )
     except Exception as e:
+        # The namespace is only needed for this message, so resolve it here: a Trial
+        # Pod that does not mount the ServiceAccount has no namespace file.
+        namespace = utils.get_default_target_namespace()
         raise RuntimeError(
             f"Unable to push metrics to Katib DB for Trial {namespace}/{name}. Exception: {e}"
         )

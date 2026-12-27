@@ -34,12 +34,20 @@ from kubernetes import client
 logger = logging.getLogger(__name__)
 
 
+SERVICE_ACCOUNT_NAMESPACE_PATH = (
+    "/var/run/secrets/kubernetes.io/serviceaccount/namespace"
+)
+
+
 def is_running_in_k8s():
-    return os.path.isdir("/var/run/secrets/kubernetes.io/")
+    # Check the namespace file itself: /var/run/secrets/kubernetes.io/ can exist
+    # without it (e.g. on a node, or in a Pod that does not mount the
+    # ServiceAccount token), and get_current_k8s_namespace() needs the file.
+    return os.path.isfile(SERVICE_ACCOUNT_NAMESPACE_PATH)
 
 
 def get_current_k8s_namespace():
-    with open("/var/run/secrets/kubernetes.io/serviceaccount/namespace", "r") as f:
+    with open(SERVICE_ACCOUNT_NAMESPACE_PATH, "r") as f:
         return f.readline()
 
 
