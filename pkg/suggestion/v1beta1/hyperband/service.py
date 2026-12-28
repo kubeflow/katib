@@ -32,6 +32,20 @@ logger.setLevel(DEBUG)
 logger.addHandler(handler)
 
 
+def _max_bracket(budget, eta):
+    """Return the largest bracket whose resource requirement fits the budget."""
+    if budget >= 1 and math.isfinite(budget) and eta >= 2 and float(eta).is_integer():
+        # Integer powers avoid rounding log(243) / log(3) down to bracket 4.
+        factor = int(eta)
+        bracket = 0
+        threshold = factor
+        while threshold <= budget:
+            bracket += 1
+            threshold *= factor
+        return bracket
+    return int(math.log(budget) / math.log(eta))
+
+
 class HyperbandService(api_pb2_grpc.SuggestionServicer, HealthServicer):
     def GetSuggestions(self, request, context):
         """
@@ -277,7 +291,7 @@ class HyperbandService(api_pb2_grpc.SuggestionServicer, HealthServicer):
         else:
             eta = 3
 
-        smax = int(math.log(rl) / math.log(eta))
+        smax = _max_bracket(rl, eta)
         max_parallel = int(math.ceil(eta**smax))
         if request.experiment.spec.parallel_trial_count < max_parallel:
             return self._set_validate_context_error(
@@ -377,7 +391,7 @@ class HyperBandParam(object):
         if param.eta <= 0:
             param.eta = 3
         if param.s_max < 0:
-            param.s_max = int(math.log(param.r_l) / math.log(param.eta))
+            param.s_max = _max_bracket(param.r_l, param.eta)
         if param.b_l < 0:
             param.b_l = (param.s_max + 1) * param.r_l
         if param.current_s < 0:
