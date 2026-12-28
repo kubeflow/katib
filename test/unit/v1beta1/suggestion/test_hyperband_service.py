@@ -13,12 +13,13 @@
 # limitations under the License.
 
 import unittest
+from unittest.mock import Mock
 
 import grpc
 import grpc_testing
 
 from pkg.apis.manager.v1beta1.python import api_pb2
-from pkg.suggestion.v1beta1.hyperband.service import HyperbandService
+from pkg.suggestion.v1beta1.hyperband.service import HyperBandParam, HyperbandService
 
 
 class TestHyperband(unittest.TestCase):
@@ -30,6 +31,36 @@ class TestHyperband(unittest.TestCase):
 
         self.test_server = grpc_testing.server_from_dictionary(
             servicers, grpc_testing.strict_real_time())
+
+    def test_bracket_at_power_of_eta(self):
+        for budget, bracket in [(242, 4), (243, 5), (244, 5)]:
+            with self.subTest(budget=budget):
+                settings = [
+                    api_pb2.AlgorithmSetting(name="r_l", value=str(budget)),
+                    api_pb2.AlgorithmSetting(name="eta", value="3"),
+                ]
+                param = HyperBandParam.convert(settings)
+                self.assertEqual(param.s_max, bracket)
+                self.assertEqual(param.n, 3**bracket)
+
+    def test_parallel_count_at_power_of_eta(self):
+        request = api_pb2.ValidateAlgorithmSettingsRequest()
+        spec = request.experiment.spec
+        spec.parameter_specs.parameters.add(name="epochs")
+        settings = spec.algorithm.algorithm_settings
+        settings.add(name="r_l", value="243")
+        settings.add(name="resource_name", value="epochs")
+        service = HyperbandService()
+
+        spec.parallel_trial_count = 242
+        context = Mock()
+        service.ValidateAlgorithmSettings(request, context)
+        context.set_code.assert_called_once_with(grpc.StatusCode.INVALID_ARGUMENT)
+
+        spec.parallel_trial_count = 243
+        context = Mock()
+        service.ValidateAlgorithmSettings(request, context)
+        context.set_code.assert_not_called()
 
     def test_get_suggestion(self):
         trials = [
