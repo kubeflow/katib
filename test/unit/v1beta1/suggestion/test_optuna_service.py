@@ -566,6 +566,36 @@ class TestOptuna:
         _, _, code, _ = utils.call_validate(self.test_server, experiment_spec)
         assert code == result
 
+    @pytest.mark.parametrize(
+        "algorithm", ["random", "tpe", "multivariate-tpe", "cmaes", "grid"]
+    )
+    @pytest.mark.parametrize(
+        "seed, expected_code",
+        [
+            (-1, grpc.StatusCode.INVALID_ARGUMENT),
+            (0, grpc.StatusCode.OK),
+            (2**32 - 1, grpc.StatusCode.OK),
+            (2**32, grpc.StatusCode.INVALID_ARGUMENT),
+        ],
+    )
+    def test_random_state_bounds(self, algorithm, seed, expected_code):
+        spec = api_pb2.ExperimentSpec(max_trial_count=1)
+        spec.algorithm.algorithm_name = algorithm
+        spec.algorithm.algorithm_settings.add(name="random_state", value=str(seed))
+        # CMA-ES requires two dimensions and grid search requires a step.
+        for name in ("x", "y"):
+            spec.parameter_specs.parameters.add(
+                name=name,
+                parameter_type=api_pb2.DOUBLE,
+                feasible_space=api_pb2.FeasibleSpace(min="0", max="1", step="1"),
+            )
+
+        _, _, code, details = utils.call_validate(self.test_server, spec)
+        assert code == expected_code
+        if code == grpc.StatusCode.INVALID_ARGUMENT:
+            assert "random_state" in details
+            assert "4294967295" in details
+
 
 class TestOptunaUnsupportedDistribution:
     @pytest.mark.parametrize(

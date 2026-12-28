@@ -135,6 +135,13 @@ class OptimizerConfiguration(object):
         else:
             return False, "unknown algorithm name {}".format(algorithm_name)
 
+    @staticmethod
+    def _validate_random_state(value):
+        # Optuna passes the seed to NumPy's RandomState.
+        max_seed = 2**32 - 1
+        if not 0 <= int(value) <= max_seed:
+            raise ValueError(f"seed must be between 0 and {max_seed} (inclusive)")
+
     @classmethod
     def _validate_tpe_setting(cls, algorithm_spec):
         algorithm_name = algorithm_spec.algorithm_name
@@ -142,7 +149,9 @@ class OptimizerConfiguration(object):
 
         for s in algorithm_settings:
             try:
-                if s.name in ["n_startup_trials", "n_ei_candidates", "random_state"]:
+                if s.name == "random_state":
+                    cls._validate_random_state(s.value)
+                elif s.name in ["n_startup_trials", "n_ei_candidates"]:
                     if not int(s.value) >= 0:
                         return False, "{} should be greate or equal than zero".format(
                             s.name
@@ -174,8 +183,7 @@ class OptimizerConfiguration(object):
                     if not float(s.value) >= 0:
                         return False, "sigma should be greate or equal than zero"
                 elif s.name == "random_state":
-                    if not int(s.value) >= 0:
-                        return False, "random_state should be greate or equal than zero"
+                    cls._validate_random_state(s.value)
                 else:
                     return False, "unknown setting {} for algorithm cmaes".format(
                         s.name
@@ -203,8 +211,7 @@ class OptimizerConfiguration(object):
         for s in algorithm_settings:
             try:
                 if s.name == "random_state":
-                    if not int(s.value) >= 0:
-                        return False, ""
+                    cls._validate_random_state(s.value)
                 else:
                     return False, "unknown setting {} for algorithm random".format(
                         s.name
@@ -225,8 +232,7 @@ class OptimizerConfiguration(object):
         for s in algorithm_settings:
             try:
                 if s.name == "random_state":
-                    if not int(s.value) >= 0:
-                        return False, ""
+                    cls._validate_random_state(s.value)
                 else:
                     return False, "unknown setting {} for algorithm grid".format(s.name)
 
