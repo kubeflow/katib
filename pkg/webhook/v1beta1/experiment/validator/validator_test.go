@@ -1139,6 +1139,51 @@ func TestValidateMetricsCollector(t *testing.T) {
 			},
 			testDescription: "Invalid path for Prometheus metrics collector",
 		},
+		// PrometheusMetricCollector without a source
+		{
+			instance: func() *experimentsv1beta1.Experiment {
+				i := newFakeInstance()
+				i.Spec.MetricsCollectorSpec = &commonv1beta1.MetricsCollectorSpec{
+					Collector: &commonv1beta1.CollectorSpec{
+						Kind: commonv1beta1.PrometheusMetricCollector,
+					},
+				}
+				return i
+			}(),
+			wantErr: field.ErrorList{
+				field.Required(field.NewPath("spec").Child("metricsCollectorSpec").Child("source").Child("httpGet"), ""),
+			},
+			testDescription: "Prometheus metrics collector without a source",
+		},
+		// PrometheusMetricCollector without httpGet
+		{
+			instance: func() *experimentsv1beta1.Experiment {
+				i := newFakeInstance()
+				i.Spec.MetricsCollectorSpec = &commonv1beta1.MetricsCollectorSpec{
+					Collector: &commonv1beta1.CollectorSpec{
+						Kind: commonv1beta1.PrometheusMetricCollector,
+					},
+					Source: &commonv1beta1.SourceSpec{},
+				}
+				return i
+			}(),
+			wantErr: field.ErrorList{
+				field.Required(field.NewPath("spec").Child("metricsCollectorSpec").Child("source").Child("httpGet"), ""),
+			},
+			testDescription: "Prometheus metrics collector without httpGet",
+		},
+		// MetricsCollectorSpec without a collector
+		{
+			instance: func() *experimentsv1beta1.Experiment {
+				i := newFakeInstance()
+				i.Spec.MetricsCollectorSpec = &commonv1beta1.MetricsCollectorSpec{}
+				return i
+			}(),
+			wantErr: field.ErrorList{
+				field.Required(field.NewPath("spec").Child("metricsCollectorSpec").Child("collector"), ""),
+			},
+			testDescription: "Metrics collector spec without a collector",
+		},
 		//  CustomCollector empty CustomCollector
 		{
 			instance: func() *experimentsv1beta1.Experiment {
