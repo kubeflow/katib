@@ -254,7 +254,17 @@ func (g *DefaultValidator) validateResumePolicy(resume experimentsv1beta1.Resume
 
 func (g *DefaultValidator) validateParameters(parameters []experimentsv1beta1.ParameterSpec) field.ErrorList {
 	var allErrs field.ErrorList
+	names := make(map[string]bool, len(parameters))
 	for i, param := range parameters {
+
+		if param.Name == "" {
+			allErrs = append(allErrs, field.Required(parametersPath.Index(i).Child("name"), "name must be specified"))
+		} else if names[param.Name] {
+			allErrs = append(allErrs, field.Invalid(parametersPath.Index(i).Child("name"), param.Name,
+				fmt.Sprintf("parameter name %v can't be duplicated in spec.parameters", param.Name)))
+		} else {
+			names[param.Name] = true
+		}
 
 		if param.ParameterType != experimentsv1beta1.ParameterTypeInt &&
 			param.ParameterType != experimentsv1beta1.ParameterTypeDouble &&
