@@ -490,6 +490,61 @@ func TestValidateParameters(t *testing.T) {
 			testDescription: "Non-positive min for logUniform distribution",
 		},
 		{
+			parameters: func() []experimentsv1beta1.ParameterSpec {
+				ps := newFakeInstance().Spec.Parameters
+				ps[0].FeasibleSpace.Min = "not-a-number"
+				return ps
+			}(),
+			wantErr: field.ErrorList{
+				field.Invalid(field.NewPath("spec").Child("parameters").Index(0).Child("feasibleSpace").Child("min"), "", ""),
+			},
+			testDescription: "Non-numeric min for int parameter type",
+		},
+		{
+			parameters: func() []experimentsv1beta1.ParameterSpec {
+				ps := newFakeInstance().Spec.Parameters
+				ps[0].FeasibleSpace.Max = "not-a-number"
+				return ps
+			}(),
+			wantErr: field.ErrorList{
+				field.Invalid(field.NewPath("spec").Child("parameters").Index(0).Child("feasibleSpace").Child("max"), "", ""),
+			},
+			testDescription: "Non-numeric max for int parameter type",
+		},
+		{
+			parameters: func() []experimentsv1beta1.ParameterSpec {
+				ps := newFakeInstance().Spec.Parameters
+				ps[0].FeasibleSpace.Min = "6"
+				return ps
+			}(),
+			wantErr: field.ErrorList{
+				field.Invalid(field.NewPath("spec").Child("parameters").Index(0).Child("feasibleSpace").Child("max"), "", ""),
+			},
+			testDescription: "Min greater than max for int parameter type",
+		},
+		{
+			parameters: func() []experimentsv1beta1.ParameterSpec {
+				ps := newFakeInstance().Spec.Parameters
+				ps[0].FeasibleSpace.Step = "not-a-number"
+				return ps
+			}(),
+			wantErr: field.ErrorList{
+				field.Invalid(field.NewPath("spec").Child("parameters").Index(0).Child("feasibleSpace").Child("step"), "", ""),
+			},
+			testDescription: "Non-numeric step for int parameter type",
+		},
+		{
+			parameters: func() []experimentsv1beta1.ParameterSpec {
+				ps := newFakeInstance().Spec.Parameters
+				ps[0].FeasibleSpace.Step = "0"
+				return ps
+			}(),
+			wantErr: field.ErrorList{
+				field.Invalid(field.NewPath("spec").Child("parameters").Index(0).Child("feasibleSpace").Child("step"), "", ""),
+			},
+			testDescription: "Zero step for int parameter type",
+		},
+		{
 			parameters:      newFakeInstance().Spec.Parameters,
 			wantErr:         nil,
 			testDescription: "Valid parameters case",

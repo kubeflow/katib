@@ -289,6 +289,35 @@ func (g *DefaultValidator) validateParameters(parameters []experimentsv1beta1.Pa
 					allErrs = append(allErrs, field.Required(parametersPath.Index(i).Child("feasibleSpace").Child("max"),
 						fmt.Sprintf("feasibleSpace.max or feasibleSpace.min must be specified for parameterType: %v", param.ParameterType)))
 				}
+				// The suggestion services parse these values as numbers, so a value that is not a
+				// number, or a range that runs backwards, fails there with a traceback instead of
+				// being rejected when the Experiment is created.
+				if param.FeasibleSpace.Min != "" && param.FeasibleSpace.Max != "" {
+					minValue, minErr := strconv.ParseFloat(param.FeasibleSpace.Min, 64)
+					if minErr != nil {
+						allErrs = append(allErrs, field.Invalid(parametersPath.Index(i).Child("feasibleSpace").Child("min"),
+							param.FeasibleSpace.Min, "feasibleSpace.min must be a number"))
+					}
+					maxValue, maxErr := strconv.ParseFloat(param.FeasibleSpace.Max, 64)
+					if maxErr != nil {
+						allErrs = append(allErrs, field.Invalid(parametersPath.Index(i).Child("feasibleSpace").Child("max"),
+							param.FeasibleSpace.Max, "feasibleSpace.max must be a number"))
+					}
+					if minErr == nil && maxErr == nil && minValue > maxValue {
+						allErrs = append(allErrs, field.Invalid(parametersPath.Index(i).Child("feasibleSpace").Child("max"),
+							param.FeasibleSpace.Max, "feasibleSpace.max must be greater than or equal to feasibleSpace.min"))
+					}
+				}
+				if param.FeasibleSpace.Step != "" {
+					stepValue, stepErr := strconv.ParseFloat(param.FeasibleSpace.Step, 64)
+					if stepErr != nil {
+						allErrs = append(allErrs, field.Invalid(parametersPath.Index(i).Child("feasibleSpace").Child("step"),
+							param.FeasibleSpace.Step, "feasibleSpace.step must be a number"))
+					} else if stepValue <= 0 {
+						allErrs = append(allErrs, field.Invalid(parametersPath.Index(i).Child("feasibleSpace").Child("step"),
+							param.FeasibleSpace.Step, "feasibleSpace.step must be greater than 0"))
+					}
+				}
 				if param.FeasibleSpace.Distribution == experimentsv1beta1.DistributionLogUniform ||
 					param.FeasibleSpace.Distribution == experimentsv1beta1.DistributionLogNormal {
 					// Log-scale distributions are only defined for a strictly positive range,
