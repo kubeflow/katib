@@ -500,6 +500,11 @@ func validatePatchJob(runSpec *unstructured.Unstructured, job interface{}, jobTy
 func (g *DefaultValidator) validateMetricsCollector(inst *experimentsv1beta1.Experiment) field.ErrorList {
 	var allErrs field.ErrorList
 	mcSpec := inst.Spec.MetricsCollectorSpec
+	if mcSpec == nil || mcSpec.Collector == nil {
+		allErrs = append(allErrs, field.Required(metricsCollectorPath.Child("collector"),
+			"metricsCollectorSpec.collector must be specified"))
+		return allErrs
+	}
 	mcKind := mcSpec.Collector.Kind
 	for _, mc := range mccommon.AutoInjectMetricsCollectorList {
 		if mcKind != mc {
@@ -542,6 +547,11 @@ func (g *DefaultValidator) validateMetricsCollector(inst *experimentsv1beta1.Exp
 				mcSpec.Source.FileSystemPath.Format, "must be empty"))
 		}
 	case commonapiv1beta1.PrometheusMetricCollector:
+		if mcSpec.Source == nil || mcSpec.Source.HttpGet == nil {
+			allErrs = append(allErrs, field.Required(metricsSourcePath.Child("httpGet"),
+				fmt.Sprintf("httpGet must be specified for metrics collector kind: %v", mcKind)))
+			break
+		}
 		i, err := strconv.Atoi(mcSpec.Source.HttpGet.Port.String())
 		if err != nil || i <= 0 {
 			allErrs = append(allErrs, field.Invalid(metricsSourcePath.Child("httpGet").Child("port"),
