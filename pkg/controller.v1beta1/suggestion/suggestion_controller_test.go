@@ -55,6 +55,7 @@ const (
 	suggestionName                             = "test-suggestion"
 	resourceName                               = "test-suggestion-random"
 	namespace                                  = "kubeflow"
+	otherNamespace                             = "other-namespace"
 	suggestionImage                            = "test-image"
 	katibConfigName                            = "katib-config"
 	timeout                                    = time.Second * 40
@@ -125,7 +126,16 @@ func TestReconcile(t *testing.T) {
 			}
 			return nil
 		}).AnyTimes()
-	mockSuggestionClient.EXPECT().SyncAssignments(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	// Record the Trials that the reconciler collects for the Suggestion.
+	var syncedTrialsMutex sync.Mutex
+	syncedTrials := []trialsv1beta1.Trial{}
+	mockSuggestionClient.EXPECT().SyncAssignments(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
+		func(instance *suggestionsv1beta1.Suggestion, e *experimentsv1beta1.Experiment, ts []trialsv1beta1.Trial) error {
+			syncedTrialsMutex.Lock()
+			defer syncedTrialsMutex.Unlock()
+			syncedTrials = append(syncedTrials, ts...)
+			return nil
+		}).AnyTimes()
 
 	instance := newFakeInstance()
 
@@ -146,6 +156,17 @@ func TestReconcile(t *testing.T) {
 		},
 	}
 
+	// Trial of a same-named Experiment owned by another tenant.
+	foreignTrial := &trialsv1beta1.Trial{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "foreign-trial",
+			Namespace: otherNamespace,
+			Labels: map[string]string{
+				consts.LabelExperimentName: suggestionName,
+			},
+		},
+	}
+
 	configMap := newKatibConfigMapInstance()
 
 	// Create kubeflow namespace.
@@ -156,6 +177,7 @@ func TestReconcile(t *testing.T) {
 	}
 
 	g.Expect(c.Create(ctx, kubeflowNS)).NotTo(gomega.HaveOccurred())
+	g.Expect(c.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: otherNamespace}})).NotTo(gomega.HaveOccurred())
 	// Test 1 - Early stopping suggestion run
 	// Create ConfigMap with suggestion and early stopping data.
 	g.Expect(c.Create(ctx, configMap)).NotTo(gomega.HaveOccurred())
@@ -165,6 +187,8 @@ func TestReconcile(t *testing.T) {
 	g.Expect(c.Create(ctx, experiment)).NotTo(gomega.HaveOccurred())
 	// Create trial
 	g.Expect(c.Create(ctx, trial)).NotTo(gomega.HaveOccurred())
+	// Create trial in another namespace
+	g.Expect(c.Create(ctx, foreignTrial)).NotTo(gomega.HaveOccurred())
 
 	suggestionDeploy := &appsv1.Deployment{}
 
@@ -226,6 +250,18 @@ func TestReconcile(t *testing.T) {
 		}
 		return suggestion.IsRunning()
 	}, timeout).Should(gomega.BeTrue())
+
+	// Expect that only Trials from the Suggestion namespace were sent to the Suggestion service
+	g.Eventually(func() []trialsv1beta1.Trial {
+		syncedTrialsMutex.Lock()
+		defer syncedTrialsMutex.Unlock()
+		return append([]trialsv1beta1.Trial{}, syncedTrials...)
+	}, timeout).ShouldNot(gomega.BeEmpty())
+	syncedTrialsMutex.Lock()
+	for _, t := range syncedTrials {
+		g.Expect(t.Namespace).To(gomega.Equal(namespace))
+	}
+	syncedTrialsMutex.Unlock()
 
 	// Manually update suggestion status to succeeded
 	suggestion.MarkSuggestionStatusSucceeded("test-reason", "test-message")
