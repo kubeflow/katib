@@ -490,6 +490,28 @@ func TestValidateParameters(t *testing.T) {
 			testDescription: "Non-positive min for logUniform distribution",
 		},
 		{
+			parameters: func() []experimentsv1beta1.ParameterSpec {
+				ps := newFakeInstance().Spec.Parameters
+				ps[0].Name = ""
+				return ps
+			}(),
+			wantErr: field.ErrorList{
+				field.Required(field.NewPath("spec").Child("parameters").Index(0).Child("name"), ""),
+			},
+			testDescription: "Empty parameter name",
+		},
+		{
+			parameters: func() []experimentsv1beta1.ParameterSpec {
+				ps := newFakeInstance().Spec.Parameters
+				ps[1].Name = ps[0].Name
+				return ps
+			}(),
+			wantErr: field.ErrorList{
+				field.Invalid(field.NewPath("spec").Child("parameters").Index(1).Child("name"), "", ""),
+			},
+			testDescription: "Duplicate parameter name",
+		},
+		{
 			parameters:      newFakeInstance().Spec.Parameters,
 			wantErr:         nil,
 			testDescription: "Valid parameters case",
