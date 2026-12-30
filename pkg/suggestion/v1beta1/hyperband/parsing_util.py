@@ -17,6 +17,7 @@ Module containing helper functions to translate objects that come
 to/from the grpc API into the format accepted/returned by the different
 suggestion generation algorithms.
 """
+
 from collections.abc import Iterable
 
 import numpy as np
@@ -25,11 +26,12 @@ from pkg.apis.manager.v1beta1.python import api_pb2
 from pkg.suggestion.v1beta1.hyperband.parameter import ParameterConfig
 
 
-def _deal_with_discrete(feasible_values, current_value):
+def _deal_with_discrete(param, current_value):
     """function to embed the current values to the feasible discrete space"""
-    diff = np.subtract(feasible_values, current_value)
+    diff = np.subtract(param["values"], current_value)
     diff = np.absolute(diff)
-    return feasible_values[np.argmin(diff)]
+    # Use the original spelling so integer arguments stay "32", not "32.0".
+    return param["labels"][int(np.argmin(diff))]
 
 
 def _deal_with_categorical(feasible_values, one_hot_values):
@@ -58,10 +60,16 @@ def parse_parameter_configs(parameter_configs):
             new_lower = int(param.feasible_space.min)
             new_upper = int(param.feasible_space.max)
         elif param.parameter_type == api_pb2.DISCRETE:
-            discrete_values = [int(x) for x in param.feasible_space.list]
+            discrete_values = [float(x) for x in param.feasible_space.list]
             new_lower = min(discrete_values)
             new_upper = max(discrete_values)
-            discrete_info.append({"name": param.name, "values": discrete_values})
+            discrete_info.append(
+                {
+                    "name": param.name,
+                    "values": discrete_values,
+                    "labels": list(param.feasible_space.list),
+                }
+            )
         elif param.parameter_type == api_pb2.CATEGORICAL:
             num_feasible = len(param.feasible_space.list)
             new_lower = [0 for _ in range(num_feasible)]
@@ -140,7 +148,7 @@ def parse_x_next_vector(
         elif par_type == api_pb2.DISCRETE:
             for param in discrete_info:
                 if param["name"] == par_name:
-                    value = _deal_with_discrete(param["values"], x_next[counter])
+                    value = _deal_with_discrete(param, x_next[counter])
                     counter = counter + 1
                     break
         elif par_type == api_pb2.CATEGORICAL:

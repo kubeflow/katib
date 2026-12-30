@@ -36,7 +36,7 @@ class ParameterConfig:
         names (list): The name of each parameter.
         discrete_info (list): A list of dicts where each dict contains the
             information for a single discrete parameter. An example of a dict
-            is {"name": "discrete_parameter, "values": [2, 3, 5]}]
+            is {"name": "rate", "values": [0.001, 0.5], "labels": ["1e-3", "0.5"]}.
         categorical_info (list): A list of dicts where each dict contains the
             information for a single categorical parameter. An example dict is
             {"name": "cat_param", "values": ["true", "false"], "number": 2}.
