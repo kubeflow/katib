@@ -32,7 +32,9 @@ import (
 	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/utils/ptr"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/config"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
@@ -407,6 +409,53 @@ func TestReconcile(t *testing.T) {
 		return suggestion.IsFailed()
 	}, timeout).Should(gomega.BeTrue())
 
+}
+
+// staticComposer returns the resources it is built with, so the delete helpers can be exercised
+// without a Katib config in the cluster.
+type staticComposer struct {
+	composer.Composer
+	deployment *appsv1.Deployment
+	service    *corev1.Service
+}
+
+func (s *staticComposer) DesiredDeployment(*suggestionsv1beta1.Suggestion) (*appsv1.Deployment, error) {
+	return s.deployment, nil
+}
+
+func (s *staticComposer) DesiredService(*suggestionsv1beta1.Suggestion) (*corev1.Service, error) {
+	return s.service, nil
+}
+
+func TestDeleteResourcesNotControlledBySuggestion(t *testing.T) {
+	g := gomega.NewGomegaWithT(t)
+
+	resourceKey := types.NamespacedName{Name: resourceName, Namespace: namespace}
+	objectMeta := metav1.ObjectMeta{Name: resourceName, Namespace: namespace}
+
+	// A Deployment and a Service that Katib has not created for any Suggestion.
+	foreignDeployment := &appsv1.Deployment{ObjectMeta: objectMeta}
+	foreignService := &corev1.Service{ObjectMeta: objectMeta}
+
+	instance := newFakeInstance()
+	instance.UID = "39f5b6c2-6b1e-4f0a-9d02-1a9c6c0b7f21"
+
+	c := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithObjects(foreignDeployment, foreignService).Build()
+	r := &ReconcileSuggestion{
+		Client: c,
+		scheme: scheme.Scheme,
+		Composer: &staticComposer{
+			deployment: &appsv1.Deployment{ObjectMeta: objectMeta},
+			service:    &corev1.Service{ObjectMeta: objectMeta},
+		},
+	}
+
+	// Expect that the Deployment and the Service the Suggestion does not control stay in place.
+	g.Expect(r.deleteDeployment(instance, resourceKey)).NotTo(gomega.HaveOccurred())
+	g.Expect(c.Get(ctx, resourceKey, &appsv1.Deployment{})).Should(gomega.Succeed())
+
+	g.Expect(r.deleteService(instance, resourceKey)).NotTo(gomega.HaveOccurred())
+	g.Expect(c.Get(ctx, resourceKey, &corev1.Service{})).Should(gomega.Succeed())
 }
 
 func newFakeInstance() *suggestionsv1beta1.Suggestion {

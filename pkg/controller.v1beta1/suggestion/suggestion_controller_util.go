@@ -23,6 +23,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/kubeflow/katib/pkg/apis/controller/suggestions/v1beta1"
@@ -157,6 +158,13 @@ func (r *ReconcileSuggestion) deleteDeployment(instance *v1beta1.Suggestion, sug
 		}
 		return err
 	}
+	// The Deployment name is built from the Suggestion name and its algorithm, so it can match a
+	// Deployment that was never created for this Suggestion. Katib deletes only the one it owns.
+	if !metav1.IsControlledBy(realDeploy, instance) {
+		logger.Info("Deployment is not controlled by the Suggestion, skipping deletion", "name", realDeploy.Name)
+		return nil
+	}
+
 	logger.Info("Deleting Suggestion Deployment", "name", realDeploy.Name)
 
 	err = r.Delete(context.TODO(), realDeploy)
@@ -181,6 +189,12 @@ func (r *ReconcileSuggestion) deleteService(instance *v1beta1.Suggestion, sugges
 		}
 		return err
 	}
+	// The Service name is built the same way as the Deployment name, so apply the same rule.
+	if !metav1.IsControlledBy(realService, instance) {
+		logger.Info("Service is not controlled by the Suggestion, skipping deletion", "name", realService.Name)
+		return nil
+	}
+
 	logger.Info("Deleting Suggestion Service", "name", realService.Name)
 
 	err = r.Delete(context.TODO(), realService)

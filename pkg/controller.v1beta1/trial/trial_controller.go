@@ -309,6 +309,13 @@ func (r *ReconcileTrial) reconcileJob(instance *trialsv1beta1.Trial, desiredJob 
 		}
 	} else {
 		if instance.IsCompleted() && !instance.Spec.RetainRun {
+			// A Trial names its own run object in spec.runSpec, so the object found here can be a
+			// workload that was never created for this Trial. Katib deletes only the one it owns.
+			if !metav1.IsControlledBy(deployedJob, instance) {
+				logger.Info("Run object is not controlled by the Trial, skipping deletion",
+					"kind", kind, "name", deployedJob.GetName())
+				return nil, nil
+			}
 			if err = r.Delete(context.TODO(), desiredJob, client.PropagationPolicy(metav1.DeletePropagationForeground)); err != nil {
 				logger.Error(err, "Delete job error")
 				return nil, err
