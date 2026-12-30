@@ -150,7 +150,7 @@ class BaseOptunaService(object):
                 elif param.distribution == api_pb2.LOG_UNIFORM:
                     # Log-uniform float distribution: used for exponentially varying values.
                     search_space[param.name] = optuna.distributions.FloatDistribution(
-                        low=max(1e-10, float(param.min)),
+                        low=float(param.min),
                         high=float(param.max),
                         log=True,
                         step=None,

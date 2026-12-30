@@ -566,6 +566,47 @@ class TestOptuna:
         _, _, code, _ = utils.call_validate(self.test_server, experiment_spec)
         assert code == result
 
+    @pytest.mark.parametrize("algorithm_name", ["random", "tpe"])
+    @pytest.mark.parametrize(
+        "minimum, maximum",
+        [("1e-12", "1e-11"), ("1e-12", "1e-8")],
+    )
+    def test_get_suggestion_preserves_log_uniform_bounds(
+        self, algorithm_name, minimum, maximum
+    ):
+        experiment = api_pb2.Experiment(
+            name="log-uniform-test",
+            spec=api_pb2.ExperimentSpec(
+                algorithm=api_pb2.AlgorithmSpec(algorithm_name=algorithm_name),
+                objective=api_pb2.ObjectiveSpec(type=api_pb2.MAXIMIZE),
+                max_trial_count=1,
+                parameter_specs=api_pb2.ExperimentSpec.ParameterSpecs(
+                    parameters=[
+                        api_pb2.ParameterSpec(
+                            name="weight_decay",
+                            parameter_type=api_pb2.DOUBLE,
+                            feasible_space=api_pb2.FeasibleSpace(
+                                min=minimum,
+                                max=maximum,
+                                distribution=api_pb2.LOG_UNIFORM,
+                            ),
+                        )
+                    ]
+                ),
+            ),
+        )
+        request = api_pb2.GetSuggestionsRequest(
+            experiment=experiment, current_request_number=1
+        )
+
+        service = OptunaService()
+        response = service.GetSuggestions(request, None)
+
+        assert len(response.parameter_assignments) == 1
+        distribution = service.base_service._get_optuna_search_space()["weight_decay"]
+        assert distribution.low == float(minimum)
+        assert distribution.high == float(maximum)
+
 
 class TestOptunaUnsupportedDistribution:
     @pytest.mark.parametrize(
