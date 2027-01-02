@@ -6,6 +6,9 @@ inputs:
   image:
     required: true
     description: image tag
+  target:
+    description: optional Docker build stage
+    default: ""
   dockerfile:
     required: true
     description: path for dockerfile
@@ -55,6 +58,7 @@ runs:
       with:
         context: .
         file: ${{ inputs.dockerfile }}
+        target: ${{ inputs.target }}
         push: ${{ inputs.push }}
         tags: ${{ steps.meta.outputs.tags }}
         cache-from: type=gha

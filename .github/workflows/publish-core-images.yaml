@@ -12,6 +12,7 @@ jobs:
       component-name: ${{ matrix.component-name }}
       platforms: linux/amd64,linux/arm64
       dockerfile: ${{ matrix.dockerfile }}
+      target: ${{ matrix.target }}
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -21,12 +22,15 @@ jobs:
       matrix:
         include:
           - component-name: katib-controller
-            dockerfile: cmd/katib-controller/v1beta1/Dockerfile
+            dockerfile: cmd/Dockerfile.core
+            target: katib-controller
           - component-name: katib-db-manager
-            dockerfile: cmd/db-manager/v1beta1/Dockerfile
+            dockerfile: cmd/Dockerfile.core
+            target: katib-db-manager
           - component-name: katib-ui
             dockerfile: cmd/ui/v1beta1/Dockerfile
           - component-name: file-metrics-collector
-            dockerfile: cmd/metricscollector/v1beta1/file-metricscollector/Dockerfile
+            dockerfile: cmd/Dockerfile.core
+            target: file-metrics-collector
           - component-name: tfevent-metrics-collector
             dockerfile: cmd/metricscollector/v1beta1/tfevent-metricscollector/Dockerfile

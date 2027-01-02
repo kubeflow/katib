@@ -61,16 +61,16 @@ cd "${SCRIPT_ROOT}"
 
 # Katib core images
 echo -e "\nBuilding Katib controller image...\n"
-docker buildx build --platform "${ARCH}" -t "${REGISTRY}/katib-controller:${TAG}" -f ${CMD_PREFIX}/katib-controller/${VERSION}/Dockerfile .
+docker buildx build --platform "${ARCH}" -t "${REGISTRY}/katib-controller:${TAG}" --target katib-controller -f ${CMD_PREFIX}/Dockerfile.core .
 
 echo -e "\nBuilding Katib DB manager image...\n"
-docker buildx build --platform "${ARCH}" -t "${REGISTRY}/katib-db-manager:${TAG}" -f ${CMD_PREFIX}/db-manager/${VERSION}/Dockerfile .
+docker buildx build --platform "${ARCH}" -t "${REGISTRY}/katib-db-manager:${TAG}" --target katib-db-manager -f ${CMD_PREFIX}/Dockerfile.core .
 
 echo -e "\nBuilding Katib UI image...\n"
 docker buildx build --platform "${ARCH}" -t "${REGISTRY}/katib-ui:${TAG}" -f ${CMD_PREFIX}/ui/${VERSION}/Dockerfile .
 
 echo -e "\nBuilding file metrics collector image...\n"
-docker buildx build --platform "${ARCH}" -t "${REGISTRY}/file-metrics-collector:${TAG}" -f ${CMD_PREFIX}/metricscollector/${VERSION}/file-metricscollector/Dockerfile .
+docker buildx build --platform "${ARCH}" -t "${REGISTRY}/file-metrics-collector:${TAG}" --target file-metrics-collector -f ${CMD_PREFIX}/Dockerfile.core .
 
 echo -e "\nBuilding TF Event metrics collector image...\n"
 if [ "${ARCH}" == "ppc64le" ]; then

@@ -40,10 +40,10 @@ EXIT_HANDLER = "exit-handler"
 # Dict with all Katib images.
 # Key - image name, Value - dockerfile location.
 KATIB_IMAGES = {
-    "katib-controller":              "cmd/katib-controller/v1beta1/Dockerfile",
-    "katib-db-manager":              "cmd/db-manager/v1beta1/Dockerfile",
+    "katib-controller":              "cmd/Dockerfile.core",
+    "katib-db-manager":              "cmd/Dockerfile.core",
     "katib-ui":                      "cmd/ui/v1beta1/Dockerfile",
-    "file-metrics-collector":        "cmd/metricscollector/v1beta1/file-metricscollector/Dockerfile",
+    "file-metrics-collector":        "cmd/Dockerfile.core",
     "tfevent-metrics-collector":     "cmd/metricscollector/v1beta1/tfevent-metricscollector/Dockerfile",
     "suggestion-hyperopt":           "cmd/suggestion/hyperopt/v1beta1/Dockerfile",
     "suggestion-skopt":              "cmd/suggestion/skopt/v1beta1/Dockerfile",
@@ -335,6 +335,7 @@ def create_workflow(name, namespace, **kwargs):
             exec_image=IMAGE_KANIKO,
             command=[
                 "/kaniko/executor",
+                *(["--target=" + image] if dockerfile == "cmd/Dockerfile.core" else []),
                 "--dockerfile={}/{}".format(builder.katib_dir, dockerfile),
                 "--context=dir://" + builder.katib_dir,
                 "--destination={}/katib/v1beta1/{}:$(PULL_PULL_SHA)".format(ecr_registry, image)

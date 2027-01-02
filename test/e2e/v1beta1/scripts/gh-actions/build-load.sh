@@ -41,7 +41,7 @@ IFS="," read -r -a EXPERIMENT_ARRAY <<< "$EXPERIMENTS"
 
 _build_containers() {
   CONTAINER_NAME=${1:-"katib-controller"}
-  DOCKERFILE=${2:-"$CMD_PREFIX/katib-controller/$VERSION/Dockerfile"}
+  DOCKERFILE=${2:-"$CMD_PREFIX/Dockerfile.core"}
 
   for image in "${SPECIFIED_DEVICE_TYPE_IMAGES[@]}"; do
     if [ "$image" = "$CONTAINER_NAME" ]; then
@@ -52,7 +52,11 @@ _build_containers() {
   done
 
   echo -e "\nBuilding $CONTAINER_NAME image with $DOCKERFILE...\n"
-  DOCKER_BUILDKIT=1 minikube image build --build-opt platform=linux/amd64 --all -t "$REGISTRY/$CONTAINER_NAME:$TAG" -f "$DOCKERFILE" .
+  local build_opts=(--build-opt platform=linux/amd64)
+  if [ "$DOCKERFILE" = "$CMD_PREFIX/Dockerfile.core" ]; then
+    build_opts+=(--build-opt "target=$CONTAINER_NAME")
+  fi
+  DOCKER_BUILDKIT=1 minikube image build "${build_opts[@]}" --all -t "$REGISTRY/$CONTAINER_NAME:$TAG" -f "$DOCKERFILE" .
 }
 
 _install_tools() {
@@ -65,7 +69,7 @@ _install_tools() {
 
 run() {
   CONTAINER_NAME=${1:-"katib-controller"}
-  DOCKERFILE=${2:-"$CMD_PREFIX/katib-controller/$VERSION/Dockerfile"}
+  DOCKERFILE=${2:-"$CMD_PREFIX/Dockerfile.core"}
 
   _install_tools
 
@@ -132,14 +136,14 @@ echo "Image registry: ${REGISTRY}"
 echo "Image tag: ${TAG}"
 
 # Katib core images
-run "katib-controller" "$CMD_PREFIX/katib-controller/$VERSION/Dockerfile"
-run "katib-db-manager" "$CMD_PREFIX/db-manager/$VERSION/Dockerfile"
+run "katib-controller" "$CMD_PREFIX/Dockerfile.core"
+run "katib-db-manager" "$CMD_PREFIX/Dockerfile.core"
 
 if "$DEPLOY_KATIB_UI"; then
   run "katib-ui" "${CMD_PREFIX}/ui/${VERSION}/Dockerfile"
 fi
 
-run "file-metrics-collector" "$CMD_PREFIX/metricscollector/$VERSION/file-metricscollector/Dockerfile"
+run "file-metrics-collector" "$CMD_PREFIX/Dockerfile.core"
 run "tfevent-metrics-collector" "$CMD_PREFIX/metricscollector/$VERSION/tfevent-metricscollector/Dockerfile"
 
 # Suggestion images

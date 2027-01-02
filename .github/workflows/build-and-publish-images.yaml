@@ -10,6 +10,9 @@ on:
       platforms:
         required: true
         type: string
+      target:
+        type: string
+        default: ""
       dockerfile:
         required: true
         type: string
@@ -66,6 +69,7 @@ jobs:
             ghcr.io/kubeflow/katib/${{ inputs.component-name }}
             docker.io/kubeflowkatib/${{ inputs.component-name }}
           dockerfile: ${{ inputs.dockerfile }}
+          target: ${{ inputs.target }}
           platforms: ${{ inputs.platforms }}
           push: true
 
@@ -77,5 +81,6 @@ jobs:
             ghcr.io/kubeflow/katib/${{ inputs.component-name }}
             docker.io/kubeflowkatib/${{ inputs.component-name }}
           dockerfile: ${{ inputs.dockerfile }}
+          target: ${{ inputs.target }}
           platforms: ${{ inputs.platforms }}
           push: false
