@@ -12,8 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import itertools
 import logging
+import math
 import threading
 
 import grpc
@@ -239,7 +239,7 @@ class OptimizerConfiguration(object):
             combinations = HyperParameterSearchSpace.convert_to_combinations(
                 search_space
             )
-            num_combinations = len(list(itertools.product(*combinations.values())))
+            num_combinations = math.prod(len(v) for v in combinations.values())
             max_trial_count = experiment.spec.max_trial_count
             if max_trial_count > num_combinations:
                 return (
