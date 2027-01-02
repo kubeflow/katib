@@ -1,0 +1,33 @@
+# Select a runtime stage with --target <image name>.
+FROM golang:alpine AS build-env
+WORKDIR /go/src/github.com/kubeflow/katib
+COPY go.mod go.sum ./
+RUN go mod download -x
+COPY cmd/ cmd/
+COPY pkg/ pkg/
+ARG TARGETARCH
+ENV CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH}
+
+FROM build-env AS controller-build
+RUN go build -a -o /out/katib-controller ./cmd/katib-controller/v1beta1
+
+FROM build-env AS db-manager-build
+RUN go build -a -o /out/katib-db-manager ./cmd/db-manager/v1beta1
+
+FROM build-env AS collector-build
+RUN go build -a -o /out/file-metricscollector ./cmd/metricscollector/v1beta1/file-metricscollector
+
+FROM alpine:3.15 AS runtime
+WORKDIR /app
+
+FROM runtime AS katib-controller
+COPY --from=controller-build /out/katib-controller .
+ENTRYPOINT ["./katib-controller"]
+
+FROM runtime AS katib-db-manager
+COPY --from=db-manager-build /out/katib-db-manager .
+ENTRYPOINT ["./katib-db-manager"]
+
+FROM runtime AS file-metrics-collector
+COPY --from=collector-build /out/file-metricscollector .
+ENTRYPOINT ["./file-metricscollector"]

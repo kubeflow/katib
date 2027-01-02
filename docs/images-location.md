@@ -4,6 +4,13 @@ Here you can find the location for images that are used in Katib.
 
 ## Katib Components Images
 
+The controller, DB manager and file metrics collector share `cmd/Dockerfile.core`.
+Select the image name as the build target. For example, from the repository root run
+
+```sh
+docker buildx build --load -f cmd/Dockerfile.core --target katib-controller -t katib-controller:local .
+```
+
 The following table shows images for the
 [Katib components](https://www.kubeflow.org/docs/components/katib/reference/architecture/#katib-control-plane-components).
 
@@ -28,7 +35,7 @@ The following table shows images for the
         Katib Controller
       </td>
       <td>
-        <a href="https://github.com/kubeflow/katib/tree/master/cmd/katib-controller/v1beta1/Dockerfile">Dockerfile</a>
+        <a href="https://github.com/kubeflow/katib/tree/master/cmd/Dockerfile.core">Dockerfile</a> (<code>--target katib-controller</code>)
       </td>
     </tr>
     <tr align="center">
@@ -50,7 +57,7 @@ The following table shows images for the
         Katib DB Manager
       </td>
       <td>
-        <a href="https://github.com/kubeflow/katib/tree/master/cmd/db-manager/v1beta1/Dockerfile">Dockerfile</a>
+        <a href="https://github.com/kubeflow/katib/tree/master/cmd/Dockerfile.core">Dockerfile</a> (<code>--target katib-db-manager</code>)
       </td>
     </tr>
     <tr align="center">
@@ -68,6 +75,13 @@ The following table shows images for the
 </table>
 
 ## Katib Metrics Collectors Images
+
+The controller, DB manager and file metrics collector share `cmd/Dockerfile.core`.
+Select the image name as the build target. For example, from the repository root run
+
+```sh
+docker buildx build --load -f cmd/Dockerfile.core --target katib-controller -t katib-controller:local .
+```
 
 The following table shows images for the
 [Katib Metrics Collectors](https://www.kubeflow.org/docs/components/katib/user-guides/metrics-collector/).
@@ -93,7 +107,7 @@ The following table shows images for the
         File Metrics Collector
       </td>
       <td>
-        <a href="https://github.com/kubeflow/katib/blob/master/cmd/metricscollector/v1beta1/file-metricscollector/Dockerfile">Dockerfile</a>
+        <a href="https://github.com/kubeflow/katib/blob/master/cmd/Dockerfile.core">Dockerfile</a> (<code>--target file-metrics-collector</code>)
       </td>
     </tr>
     <tr align="center">
@@ -111,6 +125,13 @@ The following table shows images for the
 </table>
 
 ## Katib Suggestions and Early Stopping Images
+
+The controller, DB manager and file metrics collector share `cmd/Dockerfile.core`.
+Select the image name as the build target. For example, from the repository root run
+
+```sh
+docker buildx build --load -f cmd/Dockerfile.core --target katib-controller -t katib-controller:local .
+```
 
 The following table shows images for the
 [Katib Suggestion services](https://www.kubeflow.org/docs/components/katib/reference/architecture/#suggestion)
